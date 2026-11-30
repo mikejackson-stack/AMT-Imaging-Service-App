@@ -741,7 +741,7 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
 <!-- LOGIN -->
 <div id="loginScreen">
   <img class="login-logo" id="loginLogo" src="" alt="AMT Imaging Solutions">
-  <div class="login-tagline">Field Service Management · v50</div>
+  <div class="login-tagline">Field Service Management · v51</div>
   <div class="login-card">
     <h2>Authorized Access Only</h2>
     <p>AMT Imaging Solutions LLC -- Staff Portal</p>
@@ -796,7 +796,7 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
 <div id="topBar">
   <div class="topbar-left">
     <img class="topbar-logo" id="topbarLogo" src="" alt="AMT">
-    <div class="topbar-name"><span class="topbar-brand">AMT Imaging Solutions</span><span class="topbar-sub">Field Service · v50</span></div>
+    <div class="topbar-name"><span class="topbar-brand">AMT Imaging Solutions</span><span class="topbar-sub">Field Service · v51</span></div>
   </div>
   <div class="topbar-right">
     <div class="user-avatar" id="userAvatar">?</div>
@@ -1804,7 +1804,7 @@ const LOGO_DATA_URL=LOGO_B64;
 // ════════════════════════════════════════════════════
 // FULL ERROR CODE DATABASE
 // ════════════════════════════════════════════════════
-const APP_VERSION='v50';
+const APP_VERSION='v51';
 const FULL_ERROR_DB=[
   // GE MRI
   {code:'E305',brand:'GE',desc:'RF Amplifier fault -- check RF amp cooling, connections, and power supply',manual:'GE/RF_Amp_Service.htm'},
@@ -5158,6 +5158,7 @@ const FALLBACK_FOLDERS=[
   {name:'Error Codes',  icon:'⚠️', path:'Error codes and Troubleshooting All Systems'},
   {name:'VCT 64',       icon:'🔵', path:'VCT 64 wGOC6'},
   {name:'All Systems',  icon:'🗂️', path:'All_Systems'},
+  {name:'Toshiba CT',   icon:'🔵', path:'Toshiba/CT'},
 ];
 
 // Real GE MRI sub-folders (from live repo scan)
@@ -5454,6 +5455,21 @@ const HITACHI_SUBFOLDERS=[
 // Cross-OEM folders (All_Systems/)
 const ALL_SYSTEMS_SUBFOLDERS=[
   {name:'Field_Guides', icon:'📁', path:'All_Systems/Field_Guides'},
+];
+
+// Toshiba CT (Aquilion XC log tool and blank field forms)
+const TOSHIBA_CT_SUBFOLDERS=[
+  {name:'Error Codes', icon:'⚠️', path:'Toshiba/CT/Error Codes'},
+  {name:'Forms',       icon:'📋', path:'Toshiba/CT/Forms'},
+];
+const TOSHIBA_CT_FILES=[
+  {name:'XClogTool.xls', path:'Toshiba/CT/Error Codes/XClogTool.xls', type:'file', size:2626048, label:'TAMS Aquilion XC-log error decoder'},
+  {name:'Tct0069a-A.DOC', path:'Toshiba/CT/Error Codes/Tct0069a-A.DOC', type:'file', size:9715, label:'TAMS NTS bulletin TCT-0069a-A, XC-Log Analysis Tool'},
+  {name:'XClogTool_Readme.wri', path:'Toshiba/CT/Error Codes/XClogTool_Readme.wri', type:'file', size:608, label:'XClogTool readme (V4.11 and V5.13)'},
+  {name:'XCtest_513_installation.pdf', path:'Toshiba/CT/Error Codes/XCtest_513_installation.pdf', type:'file', size:138504, label:'Aquilion XC-test program V5.13 installation procedure'},
+  {name:'Toshiba_CT_Pre-Installation_Site_Inspection_Rev_A.pdf', path:'Toshiba/CT/Forms/Toshiba_CT_Pre-Installation_Site_Inspection_Rev_A.pdf', type:'file', size:383774, label:'Blank Toshiba CT pre-installation site inspection checklist'},
+  {name:'Toshiba_site_inventory_and_evaluation_Rev_A.pdf', path:'Toshiba/CT/Forms/Toshiba_site_inventory_and_evaluation_Rev_A.pdf', type:'file', size:495008, label:'Blank Toshiba CT site inventory and evaluation'},
+  {name:'Toshiba_CT_PM_sheet_and_QA_tab.pdf', path:'Toshiba/CT/Forms/Toshiba_CT_PM_sheet_and_QA_tab.pdf', type:'file', size:268904, label:'Blank Toshiba CT PM sheet and QA tab'},
 ];
 function initManuals(){
   const grid = document.getElementById('explorerGrid');
@@ -6526,6 +6542,37 @@ const KB_SEED = [
   updated:"2026-11-10T19:45:00.000Z",
   source:"Field history (tech bench findings, 9 Nov 2026), not OEM procedure. WO80929 / MXR-101069. OEM references cited separately: 1087744 \u00a74.2, error tool 2267834, 1061793 \u00a72.2.",
 },
+{
+  id:"kb_toshiba_ct_aquilion_xc_log_decoder",
+  title:"Toshiba Aquilion CT XC error log decoder (TAMS TCT-0069a, XClogTool)",
+  cat:"CT",
+  model:"Toshiba CT Aquilion (XC log). Covers Aquilion XC log for V3.7/V4.11/V5.13 per the tool's own readme; not verified for later Canon Aquilion ONE/Prism.",
+  error:"XC error log",
+  problem:"Library note for the Toshiba CT files in this app, not a new procedure. Covers Aquilion XC log for V3.7/V4.11/V5.13 per the tool's own readme; not verified for later Canon Aquilion ONE/Prism. No Canon CT service manuals are in this library yet.",
+  solution:"Status: library file note.\nFiles: Manuals/Toshiba/CT/Error Codes/XClogTool.xls, Manuals/Toshiba/CT/Error Codes/XClogTool_Readme.wri, Manuals/Toshiba/CT/Error Codes/Tct0069a-A.DOC, Manuals/Toshiba/CT/Error Codes/XCtest_513_installation.pdf.\nThe readme title is \"XC log analysis tool for Aquilion series\" and says compatible with V4.11, V5.13. The workbook sheets are named XC Log, for V4.11 and later, for V3.7 and later, Before V3.7, and XC Log from Console.\nReadme: open XClogTool, turn on Excel Analysis ToolPak, copy the error log and paste it as the sheet instructs, and the results show in Excel. The readme says sheet XC log is for entering an error one by one, sheet XC log from PC is for a paste from the service PC, and sheet XC log from Console is for the log obtained at the console with the errlogget command. The sheets \"for V4.11 and later\" and \"for V3.7 and later\" say paste the XC Log to A4 and the error information is shown at the B-line. Sheet XC Log from Console says paste the XC Log to A2.\nTCT-0069a-A (issued 6/26/00, product Aquilion Single and Multi, title XC-Log Analysis Tool and Information for Aquilion CT machines) says to paste the copied XC error log into line 4. It lists two-letter command codes: SB = Scan Busy (scan completed), SD = Scan Down (scan stopped), UD = Unit Down (single action stopped), UB = Unit Busy (single action completed), RR = Reset Ready (initializing), RD = Reset Down, DN = Path Down (scan condition complete). It says an X-ray flow switch error is normal when the command is RR or RD.\nMeanings printed on the XC Log sheet include Door Open, Under kV(Fixed), Under kV(Set), and HV Overcurrent.\nXCtest_513_installation.pdf is the Aquilion XC-test program V5.13 installation procedure, dated 17 November 2005. It says V5.13 is required for XC board PX71-07030 Gr.4 and is compatible with earlier revisions of the XC board, and that the new board is installed in Aquilion32/64 systems as from September 2005. See also FSM-CT3415, dated 12 September 2005.\nCovers Aquilion XC log for V3.7/V4.11/V5.13 per the tool's own readme; not verified for later Canon Aquilion ONE/Prism. No Canon CT service manuals are in this library yet.",
+  parts:"",
+  tags:["Toshiba CT","Aquilion","XC log","XClogTool","TCT-0069a","errlogget","Door Open","Under kV","HV Overcurrent"],
+  date:"2026-11-30",
+  created:"2026-11-30T19:43:00.000Z",
+  updated:"2026-11-30T19:43:00.000Z",
+  source:"TAMS XClogTool.xls, XClogTool readme, and NTS bulletin TCT-0069a-A in Manuals/Toshiba/CT/Error Codes/. XC-test V5.13 installation PDF in the same folder.",
+},
+{
+  id:"kb_toshiba_ct_blank_field_forms",
+  title:"Toshiba CT blank field forms (site inspection, inventory, PM/QA)",
+  cat:"CT",
+  model:"Toshiba CT",
+  error:"",
+  problem:"Blank Toshiba CT field forms in this library. No site is filled in on these copies.",
+  solution:"Status: library file note.\nManuals/Toshiba/CT/Forms/Toshiba_CT_Pre-Installation_Site_Inspection_Rev_A.pdf is titled Site Inspection Checklist, Toshiba CT. It is a blank pre-install checklist (dock, path, room, power, and a blank connectivity table).\nManuals/Toshiba/CT/Forms/Toshiba_site_inventory_and_evaluation_Rev_A.pdf is a blank site inventory and evaluation (system type, software, tube, gantry, and a blank evaluation list).\nManuals/Toshiba/CT/Forms/Toshiba_CT_PM_sheet_and_QA_tab.pdf is a blank PM checklist and QA tab. It says to PM the system per the Toshiba Maintenance and Inspection manual for that system.\nThese copies do not name a site.",
+  parts:"",
+  tags:["Toshiba CT","field form","PM","site inspection"],
+  date:"2026-11-30",
+  created:"2026-11-30T19:43:00.000Z",
+  updated:"2026-11-30T19:43:00.000Z",
+  source:"Blank PDFs in Manuals/Toshiba/CT/Forms/.",
+}
+
 ];
 
 const amtKbOverlay = amtLoadSeedStore(AMT_KB_LS, KB_SEED);
@@ -6824,8 +6871,10 @@ function amtManualTreeCatalog(cache){
   if(typeof SIEMENS_CT_SUBFOLDERS!=='undefined' && Array.isArray(SIEMENS_CT_SUBFOLDERS)) lists.push(SIEMENS_CT_SUBFOLDERS);
   if(typeof HITACHI_SUBFOLDERS!=='undefined' && Array.isArray(HITACHI_SUBFOLDERS)) lists.push(HITACHI_SUBFOLDERS);
   if(typeof ALL_SYSTEMS_SUBFOLDERS!=='undefined' && Array.isArray(ALL_SYSTEMS_SUBFOLDERS)) lists.push(ALL_SYSTEMS_SUBFOLDERS);
+  if(typeof TOSHIBA_CT_SUBFOLDERS!=='undefined' && Array.isArray(TOSHIBA_CT_SUBFOLDERS)) lists.push(TOSHIBA_CT_SUBFOLDERS);
   lists.forEach(list=>list.forEach(it=>add(it,'dir')));
   if(typeof GE_LOOSE_FILES!=='undefined' && Array.isArray(GE_LOOSE_FILES)) GE_LOOSE_FILES.forEach(it=>add(it,'file'));
+  if(typeof TOSHIBA_CT_FILES!=='undefined' && Array.isArray(TOSHIBA_CT_FILES)) TOSHIBA_CT_FILES.forEach(it=>add(it,'file'));
   const c = cache && typeof cache==='object' ? cache
     : (typeof explorerCache==='object' && explorerCache ? explorerCache : {});
   Object.keys(c).forEach(folderPath=>{
@@ -7727,6 +7776,26 @@ async function loadExplorer(path, opts){
     const msg = timedOut
       ? 'GitHub did not respond in time. You can retry, open the folder on GitHub, or use the known-folder list.'
       : ((err && err.message) || 'Could not reach the manuals library.');
+    if((path||'')==='Toshiba/CT' && typeof TOSHIBA_CT_SUBFOLDERS!=='undefined'){
+      renderFallbackFolders(path||'');
+      if(loading) loading.style.display='none';
+      return;
+    }
+    if(typeof TOSHIBA_CT_FILES!=='undefined' && (path||'').indexOf('Toshiba/CT/')===0){
+      const known = TOSHIBA_CT_FILES.filter(function(f){
+        return f.path.indexOf(path+'/')===0 && f.path.slice(path.length+1).indexOf('/')<0;
+      }).map(function(f){ return {name:f.name, type:'file', size:f.size||0, label:f.label||''}; });
+      if(known.length){
+        renderExplorerItems(known, path||'');
+        const gridT = document.getElementById('explorerGrid');
+        if(gridT){
+          gridT.insertAdjacentHTML('afterbegin',
+            '<div class="alert alert-warning" style="margin-bottom:10px">'+msg+' Showing the known Toshiba CT file list.</div>');
+        }
+        if(loading) loading.style.display='none';
+        return;
+      }
+    }
     if((path||'')==='GE/Loose' && typeof GE_LOOSE_FILES!=='undefined'){
       renderExplorerItems(GE_LOOSE_FILES.map(function(f){ return {name:f.name, type:'file', size:f.size||0, label:f.label||''}; }), path||'');
       const gridLoose = document.getElementById('explorerGrid');
@@ -7854,6 +7923,9 @@ function renderFallbackFolders(currentPath){
   } else if(currentPath && currentPath.startsWith('All_Systems')) {
     folders = ALL_SYSTEMS_SUBFOLDERS;
     notice = '⚠️ Not connected -- known All Systems folders';
+  } else if(currentPath && currentPath.startsWith('Toshiba')) {
+    folders = TOSHIBA_CT_SUBFOLDERS;
+    notice = '⚠️ Not connected -- known Toshiba CT folders';
   }
   
   grid.innerHTML = 

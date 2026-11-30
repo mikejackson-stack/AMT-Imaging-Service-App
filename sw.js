@@ -35,7 +35,8 @@
 // Bumped from amt-v68 -> amt-v69 so phones pick up the MR750w field-history KB entries (app v48).
 // Bumped from amt-v69 -> amt-v70 so phones pick up the WO80929 tach-pin ohm clarification (app v49).
 // Bumped from amt-v70 -> amt-v71 so phones pick up the WO80929 megaohm unit correction and confirmed fan-tray fix (app v50).
-const CACHE = 'amt-v71';
+// Bumped from amt-v71 -> amt-v72 so phones pick up the Toshiba CT XC-log decoder and blank field forms (app v51).
+const CACHE = 'amt-v72';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',
