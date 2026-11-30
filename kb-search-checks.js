@@ -80,6 +80,8 @@ function loadSearchRuntime(htmlPath) {
     'const SIEMENS_CT_SUBFOLDERS = ' + extractConst(src, 'SIEMENS_CT_SUBFOLDERS') + ';',
     'const HITACHI_SUBFOLDERS = ' + extractConst(src, 'HITACHI_SUBFOLDERS') + ';',
     'const ALL_SYSTEMS_SUBFOLDERS = ' + extractConst(src, 'ALL_SYSTEMS_SUBFOLDERS') + ';',
+    'const TOSHIBA_CT_SUBFOLDERS = ' + extractConst(src, 'TOSHIBA_CT_SUBFOLDERS') + ';',
+    'const TOSHIBA_CT_FILES = ' + extractConst(src, 'TOSHIBA_CT_FILES') + ';',
     'const GE_LOOSE_FILES = ' + extractConst(src, 'GE_LOOSE_FILES') + ';',
     'var partsDB = PARTS_SEED.slice();',
     'var explorerCache = {};',
@@ -171,10 +173,10 @@ files.forEach(file => {
   assert(dg.includes('!guides.length && !errHits.length'),
     'Guides empty state requires both zero guides and zero error-table hits');
 
-  const login = /Field Service Management · v50/.test(html);
-  const top = /Field Service · v50/.test(html);
-  const appVer = /const APP_VERSION='v50'/.test(src);
-  assert(login && top && appVer, 'version strings are v50 (login, top bar, APP_VERSION)');
+  const login = /Field Service Management · v51/.test(html);
+  const top = /Field Service · v51/.test(html);
+  const appVer = /const APP_VERSION='v51'/.test(src);
+  assert(login && top && appVer, 'version strings are v51 (login, top bar, APP_VERSION)');
 
   assert(/fbAuth\.currentUser/.test(src) && /PIN unlock cannot call the backup search/.test(src),
     'Ask Grok UI blocks PIN (requires Firebase Auth currentUser)');
@@ -893,6 +895,29 @@ files.forEach(file => {
     'both fan entries keep the 260.20656 part/case note');
   assert(auxBlock.includes('Service-log column value: 1,057.13352 (part/case number per Mike; which of the two not stated).'),
     'Aux Box entry keeps the 1,057.13352 part/case note');
+
+  const toshibaIds = ['kb_toshiba_ct_aquilion_xc_log_decoder', 'kb_toshiba_ct_blank_field_forms'];
+  toshibaIds.forEach(id => {
+    const n = kbSrcF.split('id:"' + id + '"').length - 1;
+    assert(n === 1, 'KB_SEED includes ' + id + ' once (got ' + n + ')');
+  });
+  const xcBlock = kbSrcF.split('{').find(b => b.includes('id:"kb_toshiba_ct_aquilion_xc_log_decoder"')) || '';
+  ['Door Open', 'Under kV(Fixed)', 'HV Overcurrent', 'errlogget', 'V4.11', 'V5.13',
+    'Covers Aquilion XC log for V3.7/V4.11/V5.13 per the tool\'s own readme; not verified for later Canon Aquilion ONE/Prism. No Canon CT service manuals are in this library yet.',
+    'Manuals/Toshiba/CT/Error Codes/XClogTool.xls'].forEach(bit => {
+    assert(xcBlock.includes(bit), 'XC log decoder entry includes ' + bit);
+  });
+  assert(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(xcBlock) && !/\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/.test(xcBlock),
+    'XC log decoder entry has no email or phone');
+  ['Aquilion', 'Toshiba CT', 'XC log'].forEach(q => {
+    assert(kbTextHits(q).some(e => e.id === 'kb_toshiba_ct_aquilion_xc_log_decoder'), "search '" + q + "' finds the XC log decoder");
+  });
+  assert(kbTextHits('Toshiba CT').some(e => e.id === 'kb_toshiba_ct_blank_field_forms'),
+    "search 'Toshiba CT' finds the blank field forms entry");
+  assert(rt.amtManualHits('XClogTool').some(m => m.path === 'Toshiba/CT/Error Codes/XClogTool.xls'),
+    'manuals catalog lists XClogTool.xls');
+  assert(rt.amtManualHits('Toshiba/CT/Forms').some(m => /PM_sheet/i.test(m.name)),
+    'manuals catalog lists the Toshiba CT PM form');
 });
 
 const looseEntries = JSON.parse(fs.readFileSync(path.join(__dirname, 'kb/ge-loose-kb.json'), 'utf8'));
@@ -1105,7 +1130,7 @@ assert(ratesHtml.includes('Monthly Labor Retainer') && ratesHtml.includes('font-
   assert(ratesHtml.includes(n), 'index.html shows ' + n));
 
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v71'/.test(sw), 'sw.js cache name is amt-v71');
+assert(/const CACHE = 'amt-v72'/.test(sw), 'sw.js cache name is amt-v72');
 const heroIndex = fs.readFileSync(path.join(__dirname, 'Manuals/GE/Signa Hero/index.html'), 'utf8');
 const heroPremier = [
   'index.htm',
