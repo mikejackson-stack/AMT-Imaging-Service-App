@@ -41,6 +41,10 @@ jobs:
             "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/access-config.js" \
             -o _site/access-config.js
           curl -fsSL \
+            "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/robots.txt" \
+            -o _site/robots.txt
+          python3 -c "from pathlib import Path; t=Path('_site/robots.txt').read_text(); assert 'Disallow:' in t and '/' in t, 'robots.txt was not published'"
+          curl -fsSL \
             "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/AMT-Capability-Statement.pdf" \
             -o _site/AMT-Capability-Statement.pdf
           python3 -c "from pathlib import Path; d=Path('_site/AMT-Capability-Statement.pdf').read_bytes(); assert d.startswith(b'%PDF-') and len(d)>1000, 'capability PDF was not published'"

@@ -120,6 +120,10 @@ const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml
 const serve = fs.readFileSync(path.join(ROOT, 'scripts', 'serve.py'), 'utf8');
 assert(pages.includes('access-config.js'), 'Pages deploy publishes access-config.js');
 assert(serve.includes('access-config.js'), 'local server publishes access-config.js');
+assert(pages.includes('robots.txt'), 'Pages deploy publishes robots.txt');
+assert(serve.includes('robots.txt'), 'local server publishes robots.txt');
+const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
+assert(/User-agent:\s*\*/.test(robots) && /Disallow:\s*\//.test(robots), 'robots.txt disallows all crawlers');
 
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 assert(/const CACHE = 'amt-v72'/.test(sw), 'sw.js cache name is amt-v72');
@@ -133,11 +137,12 @@ const scripts = appFiles.map(file => largestScript(fs.readFileSync(file, 'utf8')
 });
 scripts.forEach((src, i) => {
   const base = path.basename(appFiles[i]);
-  assert(fs.readFileSync(appFiles[i], 'utf8').includes('src="access-config.js"'), base + ' loads access-config.js');
+  const html = fs.readFileSync(appFiles[i], 'utf8');
+  assert(html.includes('src="access-config.js"'), base + ' loads access-config.js');
+  assert(html.includes('name="robots" content="noindex, nofollow"'), base + ' sends noindex');
   assert(extractFunction(src, 'cloudPush').includes('isPinSession()'), base + ' cloudPush refuses a PIN session');
   assert(extractFunction(src, 'writeGuard').includes("method==='PIN'") || extractFunction(src, 'writeGuard').includes('isPinSession()'), base + ' writeGuard refuses a PIN session');
   assert(extractFunction(src, 'logout').includes('signOutFirebaseAuth()'), base + ' logout still signs out of Firebase');
-  const html = fs.readFileSync(appFiles[i], 'utf8');
   assert(html.includes('view-only-open'), base + ' keeps the view-only banner below the top bar');
   const savePin = extractFunction(src, 'saveStaffPin');
   const mismatchAt = savePin.indexOf('The two entries do not match.');
