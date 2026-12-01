@@ -87,16 +87,24 @@ names.forEach(name => {
   assert(extractFunction(srcs[0], name) === extractFunction(srcs[1], name), name + ' matches in both app files');
 });
 
+function loadSeed(name) {
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds', name), 'utf8'));
+  if (!Array.isArray(data) || !data.length) throw new Error('empty seed ' + name);
+  return data;
+}
+const PARTS_SEED = loadSeed('parts-seed.json');
+const KB_SEED = loadSeed('kb-seed.json');
+const DIAG_GUIDES_SEED = loadSeed('guides-seed.json');
+
 const prelude = [
   'const AMT_TOMBSTONE_MS = 30 * 24 * 60 * 60 * 1000;',
   'const AMT_KB_LS = "amt_kb_v29";',
   'const AMT_PARTS_LS = "amt_parts_v30";',
   'const AMT_GUIDE_LS = "amt_diagguides_v30";',
   names.map(name => extractFunction(srcs[0], name)).join('\n'),
-  'const PARTS_SEED = ' + extractConst(srcs[0], 'PARTS_SEED') + ';',
-  'const KB_SEED = ' + extractConst(srcs[0], 'KB_SEED') + ';',
-  // Guides live in a later inline script, not the largest one.
-  'const DIAG_GUIDES_SEED = ' + extractConst(htmls[0], 'DIAG_GUIDES_SEED') + ';'
+  'const PARTS_SEED = ' + JSON.stringify(PARTS_SEED) + ';',
+  'const KB_SEED = ' + JSON.stringify(KB_SEED) + ';',
+  'const DIAG_GUIDES_SEED = ' + JSON.stringify(DIAG_GUIDES_SEED) + ';'
 ].join('\n');
 
 const rt = new Function(prelude + '\nreturn { mergeRecordLists, amtExtractOverlay, amtMergeSeedAndOverlay, amtLoadSeedStore, amtWriteSeedOverlay, amtPurgeTombstones, PARTS_SEED, KB_SEED, DIAG_GUIDES_SEED };')();
@@ -260,7 +268,13 @@ function docBytes(items) {
 }
 const partsItems = rt.amtMergeSeedAndOverlay(rt.PARTS_SEED, []);
 const kbItems = rt.amtMergeSeedAndOverlay(rt.KB_SEED, []);
-assert(extractConst(srcs[0], 'KB_SEED') === extractConst(srcs[1], 'KB_SEED'), 'KB_SEED matches in both app files');
+['kb-seed.json', 'parts-seed.json', 'guides-seed.json'].forEach(name => {
+  const rel = 'seeds/' + name;
+  assert(htmls[0].includes(rel) && htmls[1].includes(rel), rel + ' is loaded by both app files');
+});
+assert(!htmls[0].includes('const KB_SEED = [') && !htmls[1].includes('const KB_SEED = ['), 'KB catalog is not inlined');
+assert(!htmls[0].includes('const PARTS_SEED = [') && !htmls[1].includes('const PARTS_SEED = ['), 'parts catalog is not inlined');
+assert(!htmls[0].includes('const DIAG_GUIDES_SEED = [') && !htmls[1].includes('const DIAG_GUIDES_SEED = ['), 'guides catalog is not inlined');
 const kbDense = rt.KB_SEED.filter((e, i) => Object.prototype.hasOwnProperty.call(rt.KB_SEED, i) && e && e.id);
 assert(kbDense.length === rt.KB_SEED.length && new Set(kbDense.map(e => String(e.id))).size === kbDense.length,
   'KB_SEED ids are present and unique');

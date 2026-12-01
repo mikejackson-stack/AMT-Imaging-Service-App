@@ -45,6 +45,17 @@ jobs:
             -o _site/robots.txt
           python3 -c "from pathlib import Path; t=Path('_site/robots.txt').read_text(); assert 'Disallow:' in t and '/' in t, 'robots.txt was not published'"
           curl -fsSL \
+            "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/amt-logo.jpg" \
+            -o _site/amt-logo.jpg
+          python3 -c "from pathlib import Path; d=Path('_site/amt-logo.jpg').read_bytes(); assert d[:3]==bytes([255,216,255]) and len(d)>1000, 'logo was not published'"
+          mkdir -p _site/seeds
+          for name in kb-seed.json parts-seed.json guides-seed.json; do
+            curl -fsSL \
+              "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/seeds/${name}" \
+              -o "_site/seeds/${name}"
+            python3 -c "import pathlib,sys; p=pathlib.Path(sys.argv[1]); d=p.read_bytes(); assert d.startswith(b'[') and len(d)>1000, p" "_site/seeds/${name}"
+          done
+          curl -fsSL \
             "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/AMT-Capability-Statement.pdf" \
             -o _site/AMT-Capability-Statement.pdf
           python3 -c "from pathlib import Path; d=Path('_site/AMT-Capability-Statement.pdf').read_bytes(); assert d.startswith(b'%PDF-') and len(d)>1000, 'capability PDF was not published'"

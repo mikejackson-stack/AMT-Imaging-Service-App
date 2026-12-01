@@ -57,6 +57,23 @@ function extractFunction(src, name) {
   return src.slice(m.index, brace) + extractBalanced(src, brace);
 }
 
+function loadSeedJson(name) {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'seeds', name), 'utf8'));
+  if (!Array.isArray(data) || !data.length) throw new Error('empty seed ' + name);
+  return data;
+}
+const PARTS_SEED_DATA = loadSeedJson('parts-seed.json');
+const KB_SEED_DATA = loadSeedJson('kb-seed.json');
+const DIAG_GUIDES_SEED_DATA = loadSeedJson('guides-seed.json');
+function kbLiteral(records) {
+  return '[' + records.map(function (rec) {
+    return '{' + Object.keys(rec).map(function (key) {
+      return key + ':' + JSON.stringify(rec[key]);
+    }).join(',') + '}';
+  }).join(',') + ']';
+}
+const KB_SEED_SRC = kbLiteral(KB_SEED_DATA);
+
 function loadSearchRuntime(htmlPath) {
   const html = fs.readFileSync(htmlPath, 'utf8');
   const start = html.indexOf('<script>\n');
@@ -72,7 +89,7 @@ function loadSearchRuntime(htmlPath) {
   const fns = names.map(n => extractFunction(src, n)).join('\n');
   const prelude = [
     'const FULL_ERROR_DB = ' + extractConst(src, 'FULL_ERROR_DB') + ';',
-    'const PARTS_SEED = ' + extractConst(src, 'PARTS_SEED') + ';',
+    'const PARTS_SEED = ' + JSON.stringify(PARTS_SEED_DATA) + ';',
     'const FALLBACK_FOLDERS = ' + extractConst(src, 'FALLBACK_FOLDERS') + ';',
     'const GE_SUBFOLDERS = ' + extractConst(src, 'GE_SUBFOLDERS') + ';',
     'const GE_CT_SUBFOLDERS = ' + extractConst(src, 'GE_CT_SUBFOLDERS') + ';',
@@ -85,7 +102,7 @@ function loadSearchRuntime(htmlPath) {
     'const GE_LOOSE_FILES = ' + extractConst(src, 'GE_LOOSE_FILES') + ';',
     'var partsDB = PARTS_SEED.slice();',
     'var explorerCache = {};',
-    'const DIAG_GUIDES_SEED = ' + extractConst(src, 'DIAG_GUIDES_SEED') + ';',
+    'const DIAG_GUIDES_SEED = ' + JSON.stringify(DIAG_GUIDES_SEED_DATA) + ';',
     'var diagGuidesDB = [];',
     fns
   ].join('\n');
@@ -110,6 +127,7 @@ const files = [
 files.forEach(file => {
   console.log('\n== ' + path.basename(file) + ' ==');
   const { html, src, rt } = loadSearchRuntime(file);
+  const kbSeedSrc = KB_SEED_SRC;
 
   const e501 = rt.FULL_ERROR_DB.find(e => String(e.code) === 'E501');
   assert(e501 && /cold head/i.test(e501.desc || ''), 'E501 is in FULL_ERROR_DB (GE cold head)');
@@ -584,22 +602,21 @@ files.forEach(file => {
     assert(hits.some(g => g.id === 'dg_mr450w_48v_pdu_ps_condor_delta'),
       'amtGuideHits("' + q + '") hits the MR450w 48V PDU power supply guide');
   });
-  assert(src.includes('id:"kb_idx_48v_ps_teal_replacement"')
-    && src.includes('TEAL TSB 102109-1 (2009 Condor Screw Rework — Superseded by Delta 48V Conversion in DOC1805613 Rev 3)')
-    && src.includes('MR450w 48V PDU Power Supply Replacement — Condor to Delta (GE 5745311 / Delta DPR3000B-48)')
-    && src.includes('guide:"dg_mr450w_48v_pdu_ps_condor_delta"'),
+  assert(kbSeedSrc.includes('id:"kb_idx_48v_ps_teal_replacement"')
+    && kbSeedSrc.includes('TEAL TSB 102109-1 (2009 Condor Screw Rework — Superseded by Delta 48V Conversion in DOC1805613 Rev 3)')
+    && kbSeedSrc.includes('MR450w 48V PDU Power Supply Replacement — Condor to Delta (GE 5745311 / Delta DPR3000B-48)')
+    && kbSeedSrc.includes('guide:"dg_mr450w_48v_pdu_ps_condor_delta"'),
     'kb_idx_48v_ps_teal_replacement clearly labels 48v ps Teal replacement.pdf as superseded 2009 Condor screw rework and links the Condor-to-Delta guide');
-  assert(src.includes('id:"kb_seed_ge_mr_goc_audio_box_2395043"')
-    && src.includes('2395043 / 2395043-2')
-    && src.includes('has NO LEDs (verified in the field by Mike, Oct 2026)')
-    && src.includes('1052796') && src.includes('1059485') && src.includes('1046686')
-    && src.includes('R28') && src.includes('R13') && src.includes('R67')
-    && src.includes('do NOT adjust R32 or R52'),
+  assert(kbSeedSrc.includes('id:"kb_seed_ge_mr_goc_audio_box_2395043"')
+    && kbSeedSrc.includes('2395043 / 2395043-2')
+    && kbSeedSrc.includes('has NO LEDs (verified in the field by Mike, Oct 2026)')
+    && kbSeedSrc.includes('1052796') && kbSeedSrc.includes('1059485') && kbSeedSrc.includes('1046686')
+    && kbSeedSrc.includes('R28') && kbSeedSrc.includes('R13') && kbSeedSrc.includes('R67')
+    && kbSeedSrc.includes('do NOT adjust R32 or R52'),
     'KB_SEED includes the GE MR GOC Audio Box (2395043 / 2395043-2) NO LEDs entry and functional checks');
 
   // MXR field KB entries (27 Oct 2026)
   const MXR_IDS = ['kb_mxr_ge_mr_saveinfo_dvd_media', 'kb_mxr_ge_mr_saveinfo_26x_no_service_key', 'kb_mxr_ge_mr_saveinfo_illegal_characters', 'kb_mxr_ge_mr_svat_error_dqa', 'kb_mxr_ge_mr_dqa_history_file', 'kb_mxr_ge_mr_ae_title_suite_host_id', 'kb_mxr_ge_mr_table_noisy_long_drive_belt', 'kb_mxr_ge_mr_lpca_carriage_release_screw', 'kb_mxr_ge_mr_hd23x_terminal_server_cables', 'kb_mxr_ge_ct_optima590rt_vector_limit_das', 'kb_mxr_siemens_mr_media_dvd_r_only', 'kb_mxr_ge_ct_mdas16_beam_obstruction_detector', 'kb_mxr_ge_ct_vct_60_0332_kv_regulation', 'kb_mxr_ge_ct_gdas_converter_2364354_two_types', 'kb_mxr_ge_ct_xw8000_host_hd_boot', 'kb_mxr_ge_23x_patient_in_use', 'kb_mxr_ge_mr_450w_24x_vre_reset_failure', 'kb_mxr_ge_mr_450w_xps_init_pll', 'kb_mxr_siemens_mr_erdu_quench_button_log'];
-  const kbSeedSrc = extractConst(src, 'KB_SEED');
   const mxrCount = (kbSeedSrc.match(/id:"kb_mxr_/g) || []).length;
   assert(mxrCount === 19, 'KB_SEED has exactly 19 kb_mxr_ entries (got ' + mxrCount + ')');
   MXR_IDS.forEach(id => assert(kbSeedSrc.includes('id:"' + id + '"'), 'KB_SEED includes ' + id));
@@ -609,7 +626,7 @@ files.forEach(file => {
   assert(mxrBlocks.every(b => !/\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/.test(b)), 'kb_mxr_ entries contain no phone numbers');
   assert(mxrBlocks.every(b => !/certified/i.test(b)), 'kb_mxr_ entries make no "certified" claims');
   assert(mxrBlocks.every(b => !/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(b) && !/dropbox/i.test(b)), 'kb_mxr_ entries contain no emails or Dropbox links');
-  assert((src.match(/Status: Confirmed field fix\./g) || []).length >= 5, 'at least 5 confirmed MXR field fixes');
+  assert((kbSeedSrc.match(/Status: Confirmed field fix\./g) || []).length >= 5, 'at least 5 confirmed MXR field fixes');
 
   const rrxG = (rt.DIAG_GUIDES_SEED || []).find(g => g.id === 'dg_ge_mr_rrx1_tps_reset_failed_vrf_icn');
   assert(!!rrxG && rrxG.system === 'GE MRI' && rrxG.category === 'Receive Chain', 'DIAG_GUIDES_SEED includes the GE MR TPS reset / RRX-1 / failed VRF in ICN guide');
@@ -626,9 +643,9 @@ files.forEach(file => {
   });
   ['kb_seed_err_2272059_ads_icn_vrf_mapping', 'kb_seed_err_2270016_vrf_device_id', 'kb_seed_err_2267586_rfhub_rrx_vrf_fiber',
    'kb_seed_err_2267519_rfcal_rfhub_errors', 'kb_seed_ge_mr_tps_reset_rrx_vrf'].forEach(id => {
-    assert(src.includes('id:"' + id + '"'), 'KB_SEED includes ' + id);
+    assert(kbSeedSrc.includes('id:"' + id + '"'), 'KB_SEED includes ' + id);
   });
-  assert((src.match(/guide:"dg_ge_mr_rrx1_tps_reset_failed_vrf_icn"/g) || []).length === 5, 'all 5 RRX/VRF KB entries cross-link the guide');
+  assert((kbSeedSrc.match(/guide:"dg_ge_mr_rrx1_tps_reset_failed_vrf_icn"/g) || []).length === 5, 'all 5 RRX/VRF KB entries cross-link the guide');
 
   const pmTpl = (rt.DIAG_GUIDES_SEED || []).find(g => g.id === 'dg_amt_pm_service_agreement_template_v2');
   assert(!!pmTpl, 'DIAG_GUIDES_SEED includes the AMT PM Service Agreement Template (v2)');
@@ -742,7 +759,7 @@ files.forEach(file => {
   const LINK = 'https://raw.githack.com/mikejackson-stack/AMT-Imaging-Service-App/main/Manuals/GE/Discovery%20750w/root/data/Signa_EXCITE/media/1051587-1112335.pdf';
   const tealKbId = 'kb_field_ge_mr_teal_xgd2_con2_dropout';
   const tealGuideId = 'dg_ge_mr_teal_xgd2_con2_dropout';
-  const kbSrcT = extractConst(src, 'KB_SEED');
+  const kbSrcT = kbSeedSrc;
   assert(kbSrcT.includes('id:"' + tealKbId + '"'), 'KB_SEED includes ' + tealKbId);
   const tealBlock = kbSrcT.split('{').find(b => b.includes('id:"' + tealKbId + '"')) || '';
   assert(/Status: In progress, fix not yet confirmed \(AMT field case, 27 Oct 2026\)/.test(tealBlock) && tealBlock.includes('not yet confirmed'), 'TEAL CON2 KB status line says not yet confirmed');
@@ -771,7 +788,7 @@ files.forEach(file => {
   // GE MGD APS/AGP/SCP NVRAM (CNFG / ENV restore), Condes July 2017
   const mgdKbId = 'kb_field_ge_mgd_nvram_cnfg_env';
   const mgdGuideId = 'dg_ge_mgd_aps_agp_scp_nvram';
-  const kbSrcM = extractConst(src, 'KB_SEED');
+  const kbSrcM = kbSeedSrc;
   assert(kbSrcM.includes('id:"' + mgdKbId + '"'), 'KB_SEED includes ' + mgdKbId);
   const mgdBlock = kbSrcM.split('{').find(b => b.includes('id:"' + mgdKbId + '"')) || '';
   assert(mgdBlock.includes('MCP820') && mgdBlock.includes('ENV;D'), 'MGD NVRAM KB block includes MCP820 and ENV;D');
@@ -794,7 +811,7 @@ files.forEach(file => {
   // MRI coldhead compressor backflush (RP-50 hand pump), Phil Belcher 7 Jan 2009
   const bfKbId = 'kb_field_mr_coldhead_compressor_backflush_rp50';
   const bfGuideId = 'dg_mr_coldhead_compressor_backflush_rp50';
-  const kbSrcB = extractConst(src, 'KB_SEED');
+  const kbSrcB = kbSeedSrc;
   assert(kbSrcB.includes('id:"' + bfKbId + '"'), 'KB_SEED includes ' + bfKbId);
   const bfBlock = kbSrcB.split('{').find(b => b.includes('id:"' + bfKbId + '"')) || '';
   assert(bfBlock.includes('RP-50') && bfBlock.includes('81 15 136'), 'coldhead backflush KB block includes RP-50 and 81 15 136');
@@ -820,7 +837,7 @@ files.forEach(file => {
     'kb_field_ge_mr750w_cronus_aux_secfaults_grad_fanz',
     'kb_field_ge_mr750w_aux_box_48v_undervoltage'
   ];
-  const kbSrcF = extractConst(src, 'KB_SEED');
+  const kbSrcF = kbSeedSrc;
   const phoneRe = /\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/;
   const emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
   mr750wFieldIds.forEach(id => {
@@ -1130,7 +1147,7 @@ assert(ratesHtml.includes('Monthly Labor Retainer') && ratesHtml.includes('font-
   assert(ratesHtml.includes(n), 'index.html shows ' + n));
 
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v72'/.test(sw), 'sw.js cache name is amt-v72');
+assert(/const CACHE = 'amt-v73'/.test(sw), 'sw.js cache name is amt-v73');
 const heroIndex = fs.readFileSync(path.join(__dirname, 'Manuals/GE/Signa Hero/index.html'), 'utf8');
 const heroPremier = [
   'index.htm',
