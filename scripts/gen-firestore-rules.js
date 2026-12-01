@@ -1,23 +1,20 @@
 #!/usr/bin/env node
 /**
- * Generate firestore.rules from access-config.js.
+ * Generate firestore.rules from scripts/staff-roster.js.
  * Run: node scripts/gen-firestore-rules.js
  * scripts/access_checks.js fails if the committed rules drift from this output.
+ * The Pages file access-config.js stores SHA-256 hashes, not these addresses.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 
 function loadAccessConfig() {
-  const src = fs.readFileSync(path.join(ROOT, 'access-config.js'), 'utf8');
-  const sandbox = { console };
-  vm.runInNewContext(src + '\nthis.ACCESS_CONFIG = ACCESS_CONFIG;\n', sandbox, { filename: 'access-config.js' });
-  const cfg = sandbox.ACCESS_CONFIG;
+  const cfg = require('./staff-roster');
   if (!cfg || !Array.isArray(cfg.WRITERS) || !Array.isArray(cfg.READERS)) {
-    throw new Error('ACCESS_CONFIG.WRITERS and ACCESS_CONFIG.READERS are required');
+    throw new Error('staff roster WRITERS and READERS are required');
   }
   return cfg;
 }
@@ -48,7 +45,7 @@ function renderRules(cfg) {
       ].join('\n');
   return [
     "rules_version = '2';",
-    '// Generated from access-config.js by scripts/gen-firestore-rules.js.',
+    '// Generated from scripts/staff-roster.js by scripts/gen-firestore-rules.js.',
     '// WRITERS may read and write. READERS may read. Everyone else is denied.',
     '// READERS: ' + (readers.length ? readers.join(', ') : '(none)') + '.',
     'service cloud.firestore {',

@@ -36,7 +36,9 @@
 // Bumped from amt-v69 -> amt-v70 so phones pick up the WO80929 tach-pin ohm clarification (app v49).
 // Bumped from amt-v70 -> amt-v71 so phones pick up the WO80929 megaohm unit correction and confirmed fan-tray fix (app v50).
 // Bumped from amt-v71 -> amt-v72 so phones pick up the Toshiba CT XC-log decoder and blank field forms (app v51).
-const CACHE = 'amt-v72';
+// Bumped from amt-v72 -> amt-v73 so the login page is no longer the inlined catalogs,
+// the base64 logo, or the eagerly loaded PDF library.
+const CACHE = 'amt-v73';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',

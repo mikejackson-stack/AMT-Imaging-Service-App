@@ -57,7 +57,7 @@ function staticChecks() {
   const index = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const stand = fs.readFileSync(path.join(ROOT, 'AMT-Imaging-App-standalone.html'), 'utf8');
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert(/const CACHE = 'amt-v72'/.test(sw), 'sw.js cache name is amt-v72');
+  assert(/const CACHE = 'amt-v73'/.test(sw), 'sw.js cache name is amt-v73');
   assert(sw.includes('./AMT-Capability-Statement.pdf'), 'service worker precaches the capability PDF');
   const pages = fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
   const serve = fs.readFileSync(path.join(ROOT, 'scripts/serve.py'), 'utf8');
@@ -82,7 +82,8 @@ function staticChecks() {
     assert(html.includes('draftKeyForModal'), 'closing a form flushes that form draft');
     assert(!html.includes('Manuals/amt_logo.png'), 'capability logo does not use the missing Manuals path');
     assert(html.includes('id="capabilityLogo"'), 'capability statement has a logo image');
-    assert(html.includes("'capabilityLogo'"), 'capability logo uses the embedded logo');
+    assert(/id="capabilityLogo"[^>]*src="amt-logo\.jpg"/.test(html), 'capability logo uses the shared logo file');
+    assert(html.includes('function ensureLogoDataUrl'), 'print and PDF can still embed the logo');
     const cap = capabilitySlice(html);
     [
       'G8R8SNJJ66Z8',
@@ -358,13 +359,13 @@ async function main() {
     const logoOk = await page.evaluate(() => {
       const el = document.getElementById('capabilityLogo');
       const src = (el && el.src) || '';
-      return src.indexOf('data:image/png;base64,') === 0;
+      return !!(el && el.complete && el.naturalWidth > 0 && /amt-logo\.jpg/.test(src));
     });
-    assert(logoOk, 'capability statement logo is the embedded image');
+    assert(logoOk, 'capability statement logo is the shared logo file');
     await page.evaluate(() => showTab('rates'));
     await page.locator('#capabilityLogo').scrollIntoViewIfNeeded();
     await page.locator('#capabilitySection').screenshot({ path: path.join(ART, 'capability-logo.png') });
-    ok('capability statement shows the embedded logo');
+    ok('capability statement shows the shared logo');
     await page.waitForFunction(() => localStorage.getItem('amt_pm_draft_v32') === null);
     ok('legacy amt_pm_draft_v32 migrated and removed');
     const legacy = await waitDraft(page, 'pm:standalone', rec => rec.fields && rec.fields.site === 'Legacy Site');
