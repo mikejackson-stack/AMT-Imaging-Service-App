@@ -5,8 +5,10 @@
  * Run: node scripts/access_checks.js
  */
 'use strict';
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { loadAccessConfig, renderRules } = require('./gen-firestore-rules');
 
 const ROOT = path.join(__dirname, '..');
@@ -87,20 +89,33 @@ function walk(dir, out) {
 }
 
 const cfg = loadAccessConfig();
+const publicSrc = fs.readFileSync(path.join(ROOT, 'access-config.js'), 'utf8');
+const publicBox = { console };
+vm.runInNewContext(publicSrc + '\nthis.ACCESS_CONFIG = ACCESS_CONFIG;\n', publicBox, { filename: 'access-config.js' });
+const pub = publicBox.ACCESS_CONFIG;
+function emailSha(email) {
+  return crypto.createHash('sha256').update(String(email).toLowerCase()).digest('hex');
+}
 assert(JSON.stringify(cfg.WRITERS) === JSON.stringify(EXPECTED_WRITERS), 'WRITERS are the five staff emails, lowercase');
 assert(Array.isArray(cfg.READERS) && cfg.READERS.length === 0, 'READERS is empty');
-assert(cfg.PIN_ITERATIONS >= 100000, 'PIN_ITERATIONS is at least 100000');
+assert(pub.PIN_ITERATIONS >= 100000, 'PIN_ITERATIONS is at least 100000');
+assert(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(publicSrc), 'access-config.js has no email addresses');
+assert(JSON.stringify(pub.WRITERS) === JSON.stringify(cfg.WRITERS.map(emailSha)), 'public WRITERS are SHA-256 of the roster');
+assert(JSON.stringify(pub.READERS) === JSON.stringify(cfg.READERS.map(emailSha)), 'public READERS are SHA-256 of the roster');
 cfg.STAFF.forEach(staff => {
   staff.emails.forEach(email => {
     const listed = cfg.WRITERS.includes(email) || cfg.READERS.includes(email);
     assert(listed, staff.id + ' email ' + email + ' is on WRITERS or READERS');
   });
+  const shown = (pub.STAFF || []).find(row => row.id === staff.id);
+  assert(shown && shown.name === staff.name, staff.id + ' keeps the same display name');
+  assert(shown && JSON.stringify(shown.emails) === JSON.stringify(staff.emails.map(emailSha)), staff.id + ' public emails are SHA-256');
 });
 
 const rulesPath = path.join(ROOT, 'firestore.rules');
 const rules = fs.readFileSync(rulesPath, 'utf8');
 const generated = renderRules(cfg);
-assert(rules === generated, 'firestore.rules matches access-config.js');
+assert(rules === generated, 'firestore.rules matches scripts/staff-roster.js');
 assert(rules.includes('request.auth.token.email.lower()'), 'rules lowercase the email');
 assert(rules.includes('email_verified == true'), 'rules require a verified email');
 assert(/allow read, write: if false;/.test(rules), 'rules default deny');
@@ -120,6 +135,8 @@ const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml
 const serve = fs.readFileSync(path.join(ROOT, 'scripts', 'serve.py'), 'utf8');
 assert(pages.includes('access-config.js'), 'Pages deploy publishes access-config.js');
 assert(serve.includes('access-config.js'), 'local server publishes access-config.js');
+assert(!pages.includes('staff-roster.js'), 'Pages deploy does not publish the plaintext roster');
+assert(!serve.includes('staff-roster.js'), 'local server does not publish the plaintext roster');
 assert(pages.includes('robots.txt'), 'Pages deploy publishes robots.txt');
 assert(serve.includes('robots.txt'), 'local server publishes robots.txt');
 const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
@@ -131,7 +148,7 @@ assert(sw.includes('access-config.js'), 'service worker caches access-config.js'
 
 const appFiles = ['index.html', 'AMT-Imaging-App-standalone.html'].map(name => path.join(ROOT, name));
 const scripts = appFiles.map(file => largestScript(fs.readFileSync(file, 'utf8')));
-['sendEmailLink', 'saveStaffPin', 'isPinSession', 'pbkdf2Pin', 'handleAuthedUser', 'signOutFirebaseAuth', 'syncViewOnlyLayout', 'myOwnerKey', 'isAdminOwner', 'visibleOwnerData'].forEach(name => {
+['amtSha256Hex', 'accessRole', 'staffForEmail', 'sendEmailLink', 'saveStaffPin', 'isPinSession', 'pbkdf2Pin', 'handleAuthedUser', 'signOutFirebaseAuth', 'syncViewOnlyLayout', 'myOwnerKey', 'isAdminOwner', 'visibleOwnerData'].forEach(name => {
   const bodies = scripts.map(src => extractFunction(src, name));
   assert(bodies[0] === bodies[1], name + ' matches in index.html and the standalone file');
 });
@@ -187,6 +204,7 @@ function runPinGuards(src) {
   const isViewOnly = extractFunction(src, 'isViewOnly');
   const isWriterSession = extractFunction(src, 'isWriterSession');
   const accessRole = extractFunction(src, 'accessRole');
+  const amtSha256Hex = extractFunction(src, 'amtSha256Hex');
   const notePinFailure = extractFunction(src, 'notePinFailure');
   const readPinLock = extractFunction(src, 'readPinLock');
   const writePinLock = extractFunction(src, 'writePinLock');
@@ -194,13 +212,13 @@ function runPinGuards(src) {
   const pinAttemptsLeft = extractFunction(src, 'pinAttemptsLeft');
   const script = `
     const ACCESS_CONFIG = ${JSON.stringify({
-      WRITERS: cfg.WRITERS,
-      READERS: cfg.READERS,
-      PIN_ITERATIONS: cfg.PIN_ITERATIONS,
-      PIN_CACHE_KEY: cfg.PIN_CACHE_KEY,
-      PIN_LOCK_KEY: cfg.PIN_LOCK_KEY,
-      PIN_MAX_FAILS: cfg.PIN_MAX_FAILS,
-      PIN_LOCK_BASE_MS: cfg.PIN_LOCK_BASE_MS
+      WRITERS: pub.WRITERS,
+      READERS: pub.READERS,
+      PIN_ITERATIONS: pub.PIN_ITERATIONS,
+      PIN_CACHE_KEY: pub.PIN_CACHE_KEY,
+      PIN_LOCK_KEY: pub.PIN_LOCK_KEY,
+      PIN_MAX_FAILS: pub.PIN_MAX_FAILS,
+      PIN_LOCK_BASE_MS: pub.PIN_LOCK_BASE_MS
     })};
     const store = {};
     const localStorage = {
@@ -223,6 +241,7 @@ function runPinGuards(src) {
     const firebase = { firestore: { FieldValue: { serverTimestamp(){ return 'ts'; } } } };
     const CLOUD_COLLECTIONS = { jobs: { get(){ return [{ id: 'j1' }]; } } };
     function alert(){}
+    ${amtSha256Hex}
     ${accessRole}
     ${isPinSession}
     ${isViewOnly}
@@ -265,7 +284,7 @@ assert(guardResult.pinWrite === false, 'a PIN session cannot pass writeGuard, ev
 assert(guardResult.pinPushes === 0, 'a PIN session cannot cloudPush while a Firebase user is still signed in');
 assert(guardResult.writerWrite === true && guardResult.writerPushes === 1, 'a writer session can write');
 assert(guardResult.readerPushes === 1, 'a reader session does not add a cloud write');
-assert(guardResult.firstLock === cfg.PIN_LOCK_BASE_MS, 'five wrong PINs lock the device for 15 minutes');
+assert(guardResult.firstLock === pub.PIN_LOCK_BASE_MS, 'five wrong PINs lock the device for 15 minutes');
 assert(guardResult.leftAfter === 0, 'a locked device shows no attempts left');
 assert(guardResult.multiplier === 4, 'the next lock doubles, then the following failure cycle doubles again');
 
