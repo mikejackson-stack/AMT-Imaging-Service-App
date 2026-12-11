@@ -147,7 +147,7 @@ const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
 assert(/User-agent:\s*\*/.test(robots) && /Disallow:\s*\//.test(robots), 'robots.txt disallows all crawlers');
 
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v75'/.test(sw), 'sw.js cache name is amt-v75');
+assert(/const CACHE = 'amt-v76'/.test(sw), 'sw.js cache name is amt-v76');
 assert(sw.includes('access-config.js'), 'service worker caches access-config.js');
 
 const appFiles = ['index.html', 'AMT-Imaging-App-standalone.html'].map(name => path.join(ROOT, name));
