@@ -161,4 +161,171 @@ if (reuse.invoicePayUrlForOutput(stored) !== stored.payUrl) fail('a saved pay li
 stored.payAmountCents = 1;
 if (reuse.invoicePayUrlForOutput(stored) !== '') fail('a pay link for a different amount is hidden');
 
-console.log('OK invoice payment checks');
+function sliceBetween(html, start, end) {
+  const i = html.indexOf(start);
+  const j = html.indexOf(end, i + start.length);
+  if (i < 0 || j < 0) fail('missing stripe paid checker markers');
+  return html.slice(i, j);
+}
+const checkers = files.map(function (file) {
+  return sliceBetween(file.html, 'var STRIPE_PAY_CHECK_MS', 'function refreshStripePayCheckButton');
+});
+if (checkers[0] !== checkers[1]) fail('stripe paid checker differs between the two app files');
+if (/console\.(log|debug|info)\([^)]*key/.test(checkers[0])) fail('stripe paid checker logs the key');
+const payApi = new Function(blocks[0] + '\n' + checkers[0] + '\nreturn { checkStripePaymentsForInvoices };')();
+
+function memoryStore() {
+  const data = {};
+  return {
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+    setItem: function (k, v) { data[k] = String(v); }
+  };
+}
+function committing(saves) {
+  return function (inv, patch) {
+    if (inv.status === 'Paid') return;
+    Object.keys(patch).forEach(function (k) { inv[k] = patch[k]; });
+    saves.push(patch);
+  };
+}
+function jsonResponse(status, body) {
+  return { ok: status >= 200 && status < 300, status: status, json: function () { return Promise.resolve(body); } };
+}
+
+(async function () {
+  const calls = [];
+  const paidInv = {
+    id: 'inv_paid',
+    status: 'Sent',
+    payUrl: 'https://buy.stripe.com/test_placeholder',
+    payLinkId: 'plink_paid',
+    amount: 1
+  };
+  const saves = [];
+  const paidResult = await payApi.checkStripePaymentsForInvoices({
+    key: 'rk_test_placeholder_not_real',
+    invoices: [paidInv],
+    manual: true,
+    now: 1000,
+    store: memoryStore(),
+    commit: committing(saves),
+    fetch: function (url) {
+      calls.push(String(url));
+      if (String(url).indexOf('rk_test_placeholder_not_real') >= 0) fail('request URL contains the restricted key');
+      return Promise.resolve(jsonResponse(200, {
+        data: [{
+          id: 'cs_test_paid',
+          status: 'complete',
+          payment_status: 'paid',
+          created: 1765400000,
+          payment_intent: {
+            status: 'succeeded',
+            latest_charge: { payment_method_details: { type: 'card' } }
+          }
+        }]
+      }));
+    }
+  });
+  if (paidInv.status !== 'Paid' || paidInv.paidVia !== 'Stripe card' || paidInv.stripeSessionId !== 'cs_test_paid' || !paidInv.paidAt) {
+    fail('paid session did not mark the invoice Paid: ' + JSON.stringify(paidInv));
+  }
+  if (!paidResult.paidCount) fail('paid count');
+  if (!calls.some(function (url) { return url.indexOf('checkout/sessions') >= 0 && url.indexOf('payment_link=plink_paid') >= 0 && url.indexOf('status=complete') >= 0; })) {
+    fail('sessions were not listed by payment link and complete status');
+  }
+  if (paidResult.message.indexOf('rk_test_') >= 0) fail('paid message contains the key');
+
+  const achInv = { id: 'inv_ach', status: 'Sent', payUrl: 'https://buy.stripe.com/test_ach', payLinkId: 'plink_ach', amount: 1 };
+  const achResult = await payApi.checkStripePaymentsForInvoices({
+    key: 'rk_test_placeholder_not_real',
+    invoices: [achInv],
+    manual: true,
+    now: 2000,
+    store: memoryStore(),
+    commit: committing([]),
+    fetch: function () {
+      return Promise.resolve(jsonResponse(200, {
+        data: [{
+          id: 'cs_test_ach',
+          status: 'complete',
+          payment_status: 'paid',
+          created: 1765400000,
+          payment_intent: {
+            status: 'succeeded',
+            latest_charge: { payment_method_details: { type: 'us_bank_account' } }
+          }
+        }]
+      }));
+    }
+  });
+  if (achInv.paidVia !== 'Stripe ACH' || achInv.status !== 'Paid') fail('ACH paid session: ' + JSON.stringify(achInv));
+  if (!achResult.paidCount) fail('ACH paid count');
+
+  const pendingInv = { id: 'inv_pending', status: 'Sent', payUrl: 'https://buy.stripe.com/test_pending', payLinkId: 'plink_pending', amount: 1 };
+  const pendingResult = await payApi.checkStripePaymentsForInvoices({
+    key: 'rk_test_placeholder_not_real',
+    invoices: [pendingInv],
+    manual: true,
+    now: 3000,
+    store: memoryStore(),
+    commit: committing([]),
+    fetch: function () {
+      return Promise.resolve(jsonResponse(200, {
+        data: [{
+          id: 'cs_test_pending',
+          status: 'complete',
+          payment_status: 'unpaid',
+          payment_intent: { status: 'processing', latest_charge: { payment_method_details: { type: 'us_bank_account' } } }
+        }]
+      }));
+    }
+  });
+  if (pendingInv.status === 'Paid' || !pendingInv.stripePayPending || pendingInv.stripeSessionId !== 'cs_test_pending') {
+    fail('processing session should stay pending: ' + JSON.stringify(pendingInv));
+  }
+  if (pendingResult.paidCount) fail('processing session was counted as paid');
+
+  const manualInv = {
+    id: 'inv_hand',
+    status: 'Paid',
+    paidAt: '2026-01-02T00:00:00.000Z',
+    paidVia: 'Check',
+    payUrl: 'https://buy.stripe.com/test_hand',
+    payLinkId: 'plink_hand',
+    amount: 1
+  };
+  let manualCalls = 0;
+  const manualResult = await payApi.checkStripePaymentsForInvoices({
+    key: 'rk_test_placeholder_not_real',
+    invoices: [manualInv],
+    manual: true,
+    now: 4000,
+    store: memoryStore(),
+    commit: function () { fail('hand-paid invoice was written'); },
+    fetch: function () { manualCalls++; return Promise.resolve(jsonResponse(200, { data: [] })); }
+  });
+  if (manualInv.status !== 'Paid' || manualInv.paidVia !== 'Check' || manualInv.paidAt !== '2026-01-02T00:00:00.000Z') {
+    fail('hand-paid invoice changed');
+  }
+  if (manualCalls !== 0 || manualResult.skipped !== 'none') fail('hand-paid invoice was looked up: ' + manualResult.skipped + ' calls ' + manualCalls);
+
+  const deniedInv = { id: 'inv_denied', status: 'Sent', payUrl: 'https://buy.stripe.com/test_denied', payLinkId: 'plink_denied', amount: 1 };
+  const deniedSaves = [];
+  const denied = await payApi.checkStripePaymentsForInvoices({
+    key: 'rk_test_placeholder_not_real',
+    invoices: [deniedInv],
+    manual: true,
+    now: 5000,
+    store: memoryStore(),
+    commit: committing(deniedSaves),
+    fetch: function () { return Promise.resolve(jsonResponse(403, { error: { message: 'permission denied' } })); }
+  });
+  if (!denied.error || denied.message.indexOf('Checkout Sessions: Read') < 0) fail('403 message: ' + denied.message);
+  if (denied.message.indexOf('rk_test_') >= 0) fail('403 message contains the key');
+  if (deniedInv.status !== 'Sent' || deniedSaves.length) fail('403 changed the invoice');
+
+  console.log('OK invoice payment checks');
+})().catch(function (err) {
+  console.error(err);
+  process.exit(1);
+});

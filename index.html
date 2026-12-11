@@ -1072,8 +1072,12 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
   <div class="money-subpanel active" id="msp-invoices">
     <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px;flex-wrap:wrap;gap:8px">
       <strong style="font-size:.88rem">All Invoices</strong>
-      <button class="btn btn-success btn-sm" onclick="openInvoiceModal()">+ New Invoice</button>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-sm" id="stripePayCheckBtn" style="display:none" onclick="checkStripePayments({manual:true})">Check Stripe payments</button>
+        <button class="btn btn-success btn-sm" onclick="openInvoiceModal()">+ New Invoice</button>
+      </div>
     </div>
+    <div id="stripePayCheckNote" style="font-size:.78rem;margin:0 0 8px"></div>
     <div class="filter-bar">
       <div class="filter-chip active" onclick="setInvFilter('')" data-fval="">All</div>
       <div class="filter-chip" onclick="setInvFilter('Draft')" data-fval="Draft">Draft</div>
@@ -2268,6 +2272,7 @@ function bootAppNow(){
   syncDashPnlOpen();
   if(typeof loadDiagGuides === 'function') loadDiagGuides();
   ['inv_date','inv_due','exp_date','dist_date'].forEach(id=>{const el=document.getElementById(id);if(el&&!el.value)el.value=localISODate(now);});
+  if(typeof scheduleStripePayCheck==='function') scheduleStripePayCheck();
 }
 
 function applyAccessUI(){
@@ -3719,6 +3724,7 @@ function setMoneyTab(t){
       if(s===t) pan.removeAttribute('hidden'); else pan.setAttribute('hidden','');
     }
   });
+  if(t==='invoices' && typeof scheduleStripePayCheck==='function') scheduleStripePayCheck();
 }
 
 // ── INVOICE FILTER ──
@@ -3731,9 +3737,13 @@ function setInvFilter(v){
 
 function renderInvoiceList(){
   const list=document.getElementById('invoiceList');
-  let filtered=invoices.filter(i=>!invFilter||i.status===invFilter)
+  if(typeof refreshStripePayCheckButton==='function') refreshStripePayCheckButton();
+  const payNote=document.getElementById('stripePayCheckNote');
+  if(payNote) payNote.textContent=window._stripePayCheckNote||'';
+  if(!list) return;
+  let filtered=invoices.filter(i=>i&&!i.deleted&&(!invFilter||i.status===invFilter))
     .sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
-  if(!filtered.length){list.innerHTML='<div class="empty-state"><div class="ei">🧾</div><p>No invoices yet. Create your first invoice!</p></div>';return;}
+  if(!filtered.length){list.innerHTML='<div class="empty-state"><div class="ei">🧾</div><p>No invoices yet. Create your first invoice!</p></div>';if(typeof scheduleStripePayCheck==='function') scheduleStripePayCheck();return;}
   const statusColors={Draft:'var(--gray3)',Sent:'var(--blue2)',Paid:'var(--green)',Overdue:'var(--red)'};
   list.innerHTML=filtered.map(inv=>`
     <div class="inv-list-item status-${(inv.status||'Draft').toLowerCase()}">
@@ -3746,6 +3756,8 @@ function renderInvoiceList(){
         <div style="text-align:right">
           <div class="inv-item-amount">${fmt(+inv.amount||0)}</div>
           <span class="badge" style="background:${(statusColors[inv.status]||'var(--gray3)').replace('var(--','').replace(')','')};background:${statusColors[inv.status]||'var(--gray3)'};color:white;margin-top:4px">${inv.status||'Draft'}</span>
+          ${(inv.stripePayPending && inv.status!=='Paid')?'<div style="font-size:.72rem;color:#b45309;font-weight:700;margin-top:4px">Payment pending</div>':''}
+          ${(inv.status==='Paid' && inv.paidVia)?'<div style="font-size:.72rem;color:var(--text2);margin-top:4px">'+esc(inv.paidVia)+'</div>':''}
         </div>
       </div>
       <div class="inv-item-actions">
@@ -3757,6 +3769,7 @@ function renderInvoiceList(){
         <button class="btn btn-danger btn-sm" onclick="deleteRecord('invoice','${inv.id}')">🗑</button>
       </div>
     </div>`).join('');
+  if(typeof scheduleStripePayCheck==='function') scheduleStripePayCheck();
 }
 
 // ── EXPENSE FILTER ──
@@ -7349,6 +7362,62 @@ function invoiceSmsHref(phone, body, isiOS){
   return 'sms:' + n + sep + 'body=' + encodeURIComponent(String(body == null ? '' : body));
 }
 
+function normalizeStripePayUrl(url){
+  const raw = String(url || '').trim();
+  if(!raw) return '';
+  try {
+    const u = new URL(raw);
+    u.hash = '';
+    u.search = '';
+    const path = u.pathname.replace(/\/+$/, '');
+    return (u.protocol + '//' + u.host + path).toLowerCase();
+  } catch(e){
+    return raw.split('?')[0].split('#')[0].replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+function stripePaidViaLabel(type){
+  const t = String(type || '').toLowerCase();
+  if(t === 'card') return 'Stripe card';
+  if(t === 'us_bank_account' || t === 'ach_debit' || t === 'ach_credit_transfer') return 'Stripe ACH';
+  return '';
+}
+
+function stripeSessionMethodType(session){
+  const pi = session && session.payment_intent && typeof session.payment_intent === 'object' ? session.payment_intent : null;
+  const charge = pi && pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+  const details = charge && charge.payment_method_details;
+  if(details && details.type) return details.type;
+  if(pi && Array.isArray(pi.payment_method_types) && pi.payment_method_types.length === 1) return pi.payment_method_types[0];
+  return '';
+}
+
+function classifyStripeSession(session){
+  if(!session || session.status !== 'complete' || !session.id) return { state: 'ignore' };
+  const pi = session.payment_intent && typeof session.payment_intent === 'object' ? session.payment_intent : null;
+  const paidVia = stripePaidViaLabel(stripeSessionMethodType(session));
+  const paidAt = session.created ? new Date(session.created * 1000).toISOString() : new Date().toISOString();
+  if(session.payment_status === 'paid' || (pi && pi.status === 'succeeded')){
+    return { state: 'paid', paidVia: paidVia, sessionId: session.id, paidAt: paidAt };
+  }
+  const processing = pi ? pi.status === 'processing' : session.payment_status === 'unpaid';
+  if(session.payment_status === 'unpaid' && processing){
+    return { state: 'pending', sessionId: session.id };
+  }
+  return { state: 'ignore' };
+}
+
+function pickStripeSessionResult(sessions){
+  const list = Array.isArray(sessions) ? sessions : [];
+  let pending = null;
+  for(let i = 0; i < list.length; i++){
+    const hit = classifyStripeSession(list[i]);
+    if(hit.state === 'paid') return hit;
+    if(hit.state === 'pending' && !pending) pending = hit;
+  }
+  return pending || { state: 'ignore' };
+}
+
 function invoiceSmsIsIOS(){
   const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
   const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
@@ -8113,16 +8182,209 @@ async function createStripePaymentLink(key, inv){
   ]);
   try {
     const link = await stripePost(key, 'payment_links', withAch);
-    return link.url || '';
+    return { url: link.url || '', id: link.id || '' };
   } catch(e){
     const msg = String(e && e.message || '').toLowerCase();
     if(msg.indexOf('payment_method') >= 0 || msg.indexOf('us_bank_account') >= 0 || msg.indexOf('payment method') >= 0){
       const link = await stripePost(key, 'payment_links', base);
-      return link.url || '';
+      return { url: link.url || '', id: link.id || '' };
     }
     throw e;
   }
 }
+
+var STRIPE_PAY_CHECK_MS = 3 * 60 * 1000;
+var STRIPE_PAY_CHECK_KEY = 'amt_stripe_paycheck_at';
+
+function stripePayCheckError(status, resource){
+  if(status !== 401 && status !== 403) return '';
+  const path = String(resource || '');
+  if(path.indexOf('checkout/sessions') >= 0) return 'Stripe could not read payments. The restricted key needs Checkout Sessions: Read.';
+  if(path.indexOf('payment_links') >= 0) return 'Stripe could not match pay links. The restricted key needs Payment Links: Read.';
+  return '';
+}
+
+async function stripeApiGet(key, pathAndQuery, fetchFn){
+  const resp = await fetchFn('https://api.stripe.com/v1/' + pathAndQuery, {
+    method: 'GET',
+    headers: { 'Authorization': 'Bearer ' + key }
+  });
+  let data = {};
+  try { data = await resp.json(); } catch(e){}
+  if(!resp.ok){
+    const permissionMessage = stripePayCheckError(resp.status, pathAndQuery);
+    const err = new Error(permissionMessage || ((data.error && data.error.message) || ('Stripe error ' + resp.status)));
+    err.status = resp.status;
+    err.resource = String(pathAndQuery || '').split('?')[0];
+    err.permissionMessage = permissionMessage;
+    throw err;
+  }
+  return data;
+}
+
+async function loadStripePaymentLinkMap(key, fetchFn){
+  const map = {};
+  let starting = '';
+  for(let page = 0; page < 5; page++){
+    let path = 'payment_links?limit=100';
+    if(starting) path += '&starting_after=' + encodeURIComponent(starting);
+    const data = await stripeApiGet(key, path, fetchFn);
+    const rows = data && Array.isArray(data.data) ? data.data : [];
+    rows.forEach(function(row){
+      if(row && row.id && row.url) map[normalizeStripePayUrl(row.url)] = row.id;
+    });
+    if(!data || !data.has_more || !rows.length) break;
+    starting = rows[rows.length - 1].id;
+  }
+  return map;
+}
+
+async function stripeSessionsForLink(key, linkId, fetchFn){
+  const expanded = 'checkout/sessions?payment_link=' + encodeURIComponent(linkId) + '&status=complete&limit=10&expand[]=' + encodeURIComponent('data.payment_intent.latest_charge');
+  try {
+    return await stripeApiGet(key, expanded, fetchFn);
+  } catch(e){
+    if(e && e.permissionMessage) throw e;
+    if(e && e.status && e.status !== 400) throw e;
+    return stripeApiGet(key, 'checkout/sessions?payment_link=' + encodeURIComponent(linkId) + '&status=complete&limit=10', fetchFn);
+  }
+}
+
+function stripePayCheckDue(store, now, throttleMs){
+  let last = 0;
+  try { last = Number(store.getItem(STRIPE_PAY_CHECK_KEY) || 0); } catch(e){ last = 0; }
+  if(!last) return true;
+  return (now - last) >= throttleMs;
+}
+
+async function checkStripePaymentsForInvoices(opts){
+  opts = opts || {};
+  const key = String(opts.key || '');
+  const list = Array.isArray(opts.invoices) ? opts.invoices : [];
+  const fetchFn = opts.fetch;
+  const now = opts.now || Date.now();
+  const store = opts.store;
+  const throttleMs = opts.throttleMs || STRIPE_PAY_CHECK_MS;
+  const commit = opts.commit;
+  if(!key) return { skipped: 'no-key', changed: false, message: '', error: false };
+  if(!fetchFn) return { skipped: 'no-fetch', changed: false, message: '', error: false };
+  if(!opts.manual && store && !stripePayCheckDue(store, now, throttleMs)){
+    return { skipped: 'throttled', changed: false, message: '', error: false };
+  }
+  if(store){
+    try { store.setItem(STRIPE_PAY_CHECK_KEY, String(now)); } catch(e){}
+  }
+  const targets = list.filter(function(inv){
+    return inv && !inv.deleted && inv.status !== 'Paid' && isStripePayUrl(inv.payUrl);
+  });
+  if(!targets.length) return { skipped: 'none', changed: false, message: '', error: false, paidCount: 0, pendingCount: 0 };
+  let linkMap = null;
+  let changed = false;
+  let paidCount = 0;
+  let pendingCount = 0;
+  function apply(inv, patch){
+    if(!inv || inv.status === 'Paid') return;
+    if(commit) commit(inv, patch);
+    else Object.keys(patch).forEach(function(k){ inv[k] = patch[k]; });
+    changed = true;
+  }
+  try {
+    for(let i = 0; i < targets.length; i++){
+      const inv = targets[i];
+      if(inv.status === 'Paid') continue;
+      let linkId = String(inv.payLinkId || '');
+      if(!linkId){
+        if(!linkMap) linkMap = await loadStripePaymentLinkMap(key, fetchFn);
+        linkId = linkMap[normalizeStripePayUrl(inv.payUrl)] || '';
+        if(linkId) apply(inv, { payLinkId: linkId });
+      }
+      if(!linkId || inv.status === 'Paid') continue;
+      const data = await stripeSessionsForLink(key, linkId, fetchFn);
+      const hit = pickStripeSessionResult(data && data.data);
+      if(inv.status === 'Paid') continue;
+      if(hit.state === 'paid'){
+        apply(inv, {
+          status: 'Paid',
+          paidAt: hit.paidAt,
+          paidDate: String(hit.paidAt || '').slice(0, 10),
+          paidVia: hit.paidVia || 'Stripe',
+          stripeSessionId: hit.sessionId,
+          stripePayPending: false
+        });
+        paidCount++;
+      } else if(hit.state === 'pending'){
+        if(inv.stripePayPending && inv.stripeSessionId === hit.sessionId) continue;
+        apply(inv, { stripePayPending: true, stripeSessionId: hit.sessionId });
+        pendingCount++;
+      }
+    }
+  } catch(e){
+    const message = (e && e.permissionMessage) || 'Could not check Stripe payments.';
+    return { skipped: '', changed: changed, message: message, error: true, paidCount: paidCount, pendingCount: pendingCount };
+  }
+  let message = '';
+  if(paidCount) message = 'Marked ' + paidCount + ' invoice' + (paidCount === 1 ? '' : 's') + ' paid from Stripe.';
+  else if(pendingCount) message = 'Stripe payment is processing. It stays Payment pending until Stripe marks it paid.';
+  return { skipped: '', changed: changed, message: message, error: false, paidCount: paidCount, pendingCount: pendingCount };
+}
+
+function refreshStripePayCheckButton(){
+  const btn = document.getElementById('stripePayCheckBtn');
+  if(!btn) return;
+  btn.style.display = stripeRestrictedKey() ? '' : 'none';
+}
+
+function showStripePayCheckNote(text, kind){
+  window._stripePayCheckNote = text || '';
+  const el = document.getElementById('stripePayCheckNote');
+  if(!el) return;
+  el.textContent = window._stripePayCheckNote;
+  el.style.color = kind === 'error' ? '#b91c1c' : '#374151';
+}
+
+async function checkStripePayments(opts){
+  opts = opts || {};
+  if(window._stripePayCheckRunning) return;
+  const key = stripeRestrictedKey();
+  refreshStripePayCheckButton();
+  if(!key) return;
+  window._stripePayCheckRunning = true;
+  try {
+    const result = await checkStripePaymentsForInvoices({
+      key: key,
+      invoices: invoices,
+      fetch: fetch,
+      now: Date.now(),
+      store: localStorage,
+      manual: !!opts.manual,
+      commit: function(inv, patch){
+        if(!inv || inv.status === 'Paid') return;
+        persistInvoiceFields(inv.id, patch);
+      }
+    });
+    if(result && result.message) showStripePayCheckNote(result.message, result.error ? 'error' : '');
+    else if(result && result.skipped === 'throttled' && opts.manual) showStripePayCheckNote('Stripe payments were checked a few minutes ago.', '');
+    if(result && result.changed && typeof renderInvoiceList === 'function'){
+      renderInvoiceList();
+      if(typeof renderMoney === 'function') renderMoney();
+      if(typeof renderDashboard === 'function') renderDashboard();
+    }
+  } finally {
+    window._stripePayCheckRunning = false;
+  }
+}
+
+function scheduleStripePayCheck(){
+  refreshStripePayCheckButton();
+  const note = document.getElementById('stripePayCheckNote');
+  if(note && window._stripePayCheckNote) note.textContent = window._stripePayCheckNote;
+  if(!stripeRestrictedKey()) return;
+  checkStripePayments().catch(function(e){
+    showStripePayCheckNote('Stripe could not read payments. The restricted key needs Checkout Sessions: Read.', 'error');
+    console.warn('[AMT stripe paid]', e && e.status ? e.status : 'failed');
+  });
+}
+
 
 async function ensureInvoicePayLink(inv){
   window._stripeLinkError = '';
@@ -8143,16 +8405,21 @@ async function ensureInvoicePayLink(inv){
     return '';
   }
   try {
-    const url = await createStripePaymentLink(key, inv);
+    const created = await createStripePaymentLink(key, inv);
+    const url = created && typeof created === 'object' ? created.url : created;
+    const linkId = created && typeof created === 'object' ? (created.id || '') : '';
     if(!isStripePayUrl(url)) throw new Error('Stripe did not return a payment link.');
     window._currentStripeLink = url;
     window._currentStripeAmountCents = cents;
     const stored = inv.id && invoices.find(function(x){ return x && x.id === inv.id; });
     if(stored && Math.round((Number(stored.amount) || 0) * 100) === cents){
-      persistInvoiceFields(inv.id, {payUrl: url, payAmountCents: cents});
+      const patch = {payUrl: url, payAmountCents: cents};
+      if(linkId) patch.payLinkId = linkId;
+      persistInvoiceFields(inv.id, patch);
     }
     inv.payUrl = url;
     inv.payAmountCents = cents;
+    if(linkId) inv.payLinkId = linkId;
     return url;
   } catch(e){
     window._stripeLinkError = (e && e.message) || 'Could not create the pay link.';
