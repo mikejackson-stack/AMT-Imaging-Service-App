@@ -7283,7 +7283,8 @@ function buildInvoiceSmsBody(inv, payUrl, bank, viewUrl){
   }
   if(viewUrl){
     lines.push('');
-    lines.push('View invoice: ' + viewUrl);
+    lines.push('AMT Imaging Solutions – Invoice ' + ((inv && inv.num) || ''));
+    lines.push(viewUrl);
   }
   return lines.join('\n');
 }
@@ -7310,6 +7311,58 @@ function publicInvoicePayload(inv, payUrl, bank){
   return o;
 }
 
+function publicInvoiceIdOk(id){
+  return /^[0-9A-Za-z]{8,10}$/.test(String(id || ''));
+}
+
+function newPublicInvoiceId(){
+  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  const bytes = new Uint8Array(10);
+  if(typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for(let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  let id = '';
+  for(let i = 0; i < bytes.length; i++) id += alphabet[bytes[i] % 62];
+  return id;
+}
+
+function shortPublicInvoiceUrl(id){
+  return INVOICE_PUBLIC_ORIGIN + '?i=' + id;
+}
+
+function invoiceViewLink(writeOk, id, longUrl){
+  if(writeOk && publicInvoiceIdOk(id)) return shortPublicInvoiceUrl(id);
+  return longUrl || '';
+}
+
+function publicInvoiceFromData(o){
+  if(!o || o.v !== 1 || typeof o !== 'object') return null;
+  let bank = null;
+  if(Array.isArray(o.b) && o.b.length >= 4){
+    const routing = String(o.b[2] || '').replace(/\D/g, '').slice(0, 9);
+    const account = String(o.b[3] || '').replace(/\D/g, '').slice(0, 17);
+    if(routing && account){
+      bank = {
+        name: String(o.b[0] || '').slice(0, 40),
+        accountName: String(o.b[1] || '').slice(0, 80),
+        routing: routing,
+        account: account,
+        wire: String(o.b[4] || '').replace(/\D/g, '').slice(0, 9),
+        ready: true
+      };
+    }
+  }
+  const cents = Number(o.a);
+  return {
+    num: String(o.n || '').slice(0, 40),
+    client: String(o.c || '').slice(0, 80),
+    amount: (isFinite(cents) ? cents : 0) / 100,
+    due: String(o.due || '').slice(0, 32),
+    desc: String(o.s || '').slice(0, 180),
+    payUrl: isStripePayUrl(o.p) ? String(o.p) : '',
+    bank: bank
+  };
+}
+
 function encodePublicInvoice(payload){
   const json = JSON.stringify(payload);
   const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
@@ -7322,33 +7375,7 @@ function decodePublicInvoice(hash){
   try {
     let s = m[1].replace(/-/g, '+').replace(/_/g, '/');
     while(s.length % 4) s += '=';
-    const o = JSON.parse(decodeURIComponent(escape(atob(s))));
-    if(!o || o.v !== 1 || typeof o !== 'object') return null;
-    let bank = null;
-    if(Array.isArray(o.b) && o.b.length >= 4){
-      const routing = String(o.b[2] || '').replace(/\D/g, '').slice(0, 9);
-      const account = String(o.b[3] || '').replace(/\D/g, '').slice(0, 17);
-      if(routing && account){
-        bank = {
-          name: String(o.b[0] || '').slice(0, 40),
-          accountName: String(o.b[1] || '').slice(0, 80),
-          routing: routing,
-          account: account,
-          wire: String(o.b[4] || '').replace(/\D/g, '').slice(0, 9),
-          ready: true
-        };
-      }
-    }
-    const cents = Number(o.a);
-    return {
-      num: String(o.n || '').slice(0, 40),
-      client: String(o.c || '').slice(0, 80),
-      amount: (isFinite(cents) ? cents : 0) / 100,
-      due: String(o.due || '').slice(0, 32),
-      desc: String(o.s || '').slice(0, 180),
-      payUrl: isStripePayUrl(o.p) ? String(o.p) : '',
-      bank: bank
-    };
+    return publicInvoiceFromData(JSON.parse(decodeURIComponent(escape(atob(s)))));
   } catch(e){
     return null;
   }
@@ -7565,13 +7592,41 @@ function buildPublicInvoiceUrl(inv, payUrl, bank){
   return encodePublicInvoice(publicInvoicePayload(inv, payUrl, bank));
 }
 
-function fitInvoiceMessage(inv, phone){
+async function publishPublicInvoice(inv, payload){
+  if(typeof isPinSession === 'function' && isPinSession()) throw new Error('pin');
+  if(!fbReady || !fbDb || !fbAuth || !fbAuth.currentUser) throw new Error('offline');
+  if(typeof isWriterSession === 'function' && !isWriterSession()) throw new Error('reader');
+  let id = String(inv && inv.publicId || '');
+  if(!publicInvoiceIdOk(id)){
+    id = newPublicInvoiceId();
+    if(inv) inv.publicId = id;
+    if(inv && inv.id && typeof persistInvoiceFields === 'function') persistInvoiceFields(inv.id, { publicId: id });
+  }
+  await fbDb.collection('publicInvoices').doc(id).set(payload);
+  return id;
+}
+
+async function prepareInvoiceViewUrl(inv){
+  const payUrl = invoicePayUrlForOutput(inv);
+  const bank = loadBankSettings();
+  const longUrl = buildPublicInvoiceUrl(inv, payUrl, bank);
+  if(!inv) return longUrl;
+  try {
+    const id = await publishPublicInvoice(inv, publicInvoicePayload(inv, payUrl, bank));
+    return invoiceViewLink(true, id, longUrl);
+  } catch(e){
+    console.warn('[AMT invoice link]', e && (e.code || 'unavailable'));
+    return longUrl;
+  }
+}
+
+function fitInvoiceMessage(inv, phone, viewOverride){
   const payUrl = invoicePayUrlForOutput(inv);
   const bank = loadBankSettings();
   const isiOS = invoiceSmsIsIOS();
   const usable = String(phone || '').replace(/\D/g, '').length >= 10;
   const dial = usable ? phone : '5555550100';
-  let view = buildPublicInvoiceUrl(inv, payUrl, bank);
+  let view = viewOverride || buildPublicInvoiceUrl(inv, payUrl, bank);
   let body = buildInvoiceSmsBody(inv, payUrl, bank, view);
   let href = invoiceSmsHref(dial, body, isiOS);
   let dropped = false;
@@ -7584,10 +7639,10 @@ function fitInvoiceMessage(inv, phone){
   return {body: body, href: usable ? href : '', view: view, droppedView: dropped, payUrl: payUrl, bank: bank};
 }
 
-function fitInvoiceEmail(inv, filename){
+function fitInvoiceEmail(inv, filename, viewOverride){
   const payUrl = invoicePayUrlForOutput(inv);
   const bank = loadBankSettings();
-  let view = inv ? buildPublicInvoiceUrl(inv, payUrl, bank) : '';
+  let view = viewOverride || (inv ? buildPublicInvoiceUrl(inv, payUrl, bank) : '');
   let body = buildInvoiceEmailBody(inv, filename, payUrl, bank, view);
   if(encodeURIComponent(body).length > 1700){
     view = '';
@@ -7675,26 +7730,82 @@ function renderPublicInvoiceHtml(inv){
     + '</div>';
 }
 
-function showPublicInvoiceFromLocation(){
-  const hash = String(location.hash || '');
-  if(hash.indexOf('inv=') < 0) return false;
+function publicInvoiceShortId(){
+  try {
+    const q = new URLSearchParams(location.search).get('i') || '';
+    if(publicInvoiceIdOk(q)) return q;
+  } catch(e){}
+  const m = String(location.hash || '').match(/(?:^#|&)i=([0-9A-Za-z]{8,10})/);
+  return m && publicInvoiceIdOk(m[1]) ? m[1] : '';
+}
+
+function showPublicInvoiceHost(){
   window.__amtPublicInvoice = true;
   const login = document.getElementById('loginScreen');
   const app = document.getElementById('mainApp');
   const host = document.getElementById('publicInvoice');
   if(login) login.style.display = 'none';
   if(app) app.style.display = 'none';
-  if(!host) return true;
-  host.style.display = 'block';
-  const parsed = decodePublicInvoice(hash);
-  if(!parsed){
-    host.innerHTML = '<div style="max-width:480px;margin:48px auto;background:#fff;border-radius:16px;padding:24px;text-align:center">'
-      + '<h1 style="font-size:1.1rem;color:#0a1628">This invoice link is not valid</h1>'
-      + '<p style="color:#4b5563;margin-top:8px">Ask AMT Imaging Solutions to send the invoice again.</p></div>';
+  return host;
+}
+
+function publicInvoiceInvalidHtml(){
+  return '<div style="max-width:480px;margin:48px auto;background:#fff;border-radius:16px;padding:24px;text-align:center">'
+    + '<h1 style="font-size:1.1rem;color:#0a1628">This invoice link is not valid</h1>'
+    + '<p style="color:#4b5563;margin-top:8px">Ask AMT Imaging Solutions to send the invoice again.</p></div>';
+}
+
+function waitForFirebase(ms){
+  if(fbReady && fbDb) return Promise.resolve(true);
+  if(typeof startFirebase === 'function') startFirebase();
+  return new Promise(function(resolve){
+    const started = Date.now();
+    const timer = setInterval(function(){
+      if(fbReady && fbDb){ clearInterval(timer); resolve(true); }
+      else if(Date.now() - started > ms){ clearInterval(timer); resolve(false); }
+    }, 40);
+  });
+}
+
+async function loadSharedInvoice(id){
+  const host = document.getElementById('publicInvoice');
+  if(!host) return;
+  try {
+    const ready = await waitForFirebase(8000);
+    if(!ready || !fbDb) throw new Error('unavailable');
+    const snap = await fbDb.collection('publicInvoices').doc(id).get();
+    if(!snap || !snap.exists) throw new Error('missing');
+    const parsed = publicInvoiceFromData(snap.data());
+    if(!parsed) throw new Error('bad');
+    document.title = 'Invoice ' + (parsed.num || '') + ' — AMT Imaging Solutions';
+    host.innerHTML = renderPublicInvoiceHtml(parsed);
+  } catch(e){
+    host.innerHTML = publicInvoiceInvalidHtml();
+  }
+}
+
+function showPublicInvoiceFromLocation(){
+  const hash = String(location.hash || '');
+  if(hash.indexOf('inv=') >= 0){
+    const host = showPublicInvoiceHost();
+    if(!host) return true;
+    host.style.display = 'block';
+    const parsed = decodePublicInvoice(hash);
+    if(!parsed){
+      host.innerHTML = publicInvoiceInvalidHtml();
+      return true;
+    }
+    document.title = 'Invoice ' + (parsed.num || '') + ' — AMT Imaging Solutions';
+    host.innerHTML = renderPublicInvoiceHtml(parsed);
     return true;
   }
-  document.title = 'Invoice ' + (parsed.num || '') + ' — AMT Imaging Solutions';
-  host.innerHTML = renderPublicInvoiceHtml(parsed);
+  const id = publicInvoiceShortId();
+  if(!id) return false;
+  const host = showPublicInvoiceHost();
+  if(!host) return true;
+  host.style.display = 'block';
+  host.innerHTML = '<div style="max-width:480px;margin:48px auto;background:#fff;border-radius:16px;padding:24px;text-align:center;color:#374151">Loading invoice…</div>';
+  loadSharedInvoice(id);
   return true;
 }
 
@@ -7849,7 +7960,8 @@ async function sendInvoiceEmail(invId){
   if(!doc) return;
   const filename = 'AMT_Invoice_'+(inv?(inv.num||'Invoice').replace(/[^a-z0-9]/gi,'_'):'Quote')+'.pdf';
   doc.save(filename);
-  const packed = fitInvoiceEmail(inv, filename);
+  const view = inv ? await prepareInvoiceViewUrl(inv) : '';
+  const packed = fitInvoiceEmail(inv, filename, view);
   const subject = encodeURIComponent('Invoice from AMT Imaging Solutions - '+(inv?inv.num||'':''));
   window.open('mailto:'+email+'?subject='+subject+'&body='+encodeURIComponent(packed.body));
   let extra = '';
@@ -8598,6 +8710,7 @@ async function openTextInvoice(invId){
   if(status) status.textContent = stripeRestrictedKey() ? 'Creating the online pay link…' : '';
   openModal('textInvoiceModal');
   await ensureInvoicePayLink(inv);
+  window._textInvView = await prepareInvoiceViewUrl(inv);
   const choices = invoicePhoneChoices(inv);
   window._textInvChoices = choices;
   const sel = document.getElementById('textInvPick');
@@ -8630,7 +8743,7 @@ function updateTextInvoicePreview(){
   const status = document.getElementById('textInvStatus');
   if(!inv || !preview) return;
   const phone = (document.getElementById('textInvPhone') || {}).value || '';
-  const packed = fitInvoiceMessage(inv, phone);
+  const packed = fitInvoiceMessage(inv, phone, window._textInvView || '');
   preview.value = packed.body;
   if(hrefEl){
     hrefEl.textContent = packed.href
@@ -8650,12 +8763,14 @@ function updateTextInvoicePreview(){
   status.textContent = bits.join(' ');
 }
 
-function sendInvoiceText(){
+async function sendInvoiceText(){
   const inv = invoices.find(function(x){ return x && x.id === window._textInvId; });
   if(!inv){ alert('Invoice not found.'); return; }
   const phone = document.getElementById('textInvPhone').value.trim();
   if(phone.replace(/\D/g, '').length < 10){ alert('Enter a cell number with the area code.'); return; }
-  const packed = fitInvoiceMessage(inv, phone);
+  window._textInvView = await prepareInvoiceViewUrl(inv);
+  const packed = fitInvoiceMessage(inv, phone, window._textInvView || '');
+  updateTextInvoicePreview();
   if(!(typeof isViewOnly === 'function' && isViewOnly())){
     persistInvoiceFields(inv.id, {cell: phone});
     inv.cell = phone;
@@ -9134,7 +9249,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   }, 4000);
 });
 window.addEventListener('hashchange', function(){
-  if(typeof showPublicInvoiceFromLocation==='function' && String(location.hash||'').indexOf('inv=')>=0) showPublicInvoiceFromLocation();
+  const hash = String(location.hash||'');
+  if(typeof showPublicInvoiceFromLocation==='function' && (hash.indexOf('inv=')>=0 || /(?:^#|&)i=/.test(hash))) showPublicInvoiceFromLocation();
 });
 </script>
 

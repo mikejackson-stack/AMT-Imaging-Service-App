@@ -38,7 +38,7 @@ if (fs.existsSync(backup)) {
   if (/rk_(?:live|test)_[A-Za-z0-9]{10,}/.test(text)) fail('backup HTML still contains a Stripe key');
 }
 
-const api = new Function(blocks[0] + '\nreturn { maskLast4, resolveBankSecret, invoiceMoneyPlain, invoiceDateLabel, isStripePayUrl, invoicePaymentLines, buildInvoiceEmailBody, buildInvoiceSmsBody, publicInvoicePayload, encodePublicInvoice, decodePublicInvoice, invoiceSmsHref, invoiceSmsIsIOS };')();
+const api = new Function(blocks[0] + '\nreturn { maskLast4, resolveBankSecret, invoiceMoneyPlain, invoiceDateLabel, isStripePayUrl, invoicePaymentLines, buildInvoiceEmailBody, buildInvoiceSmsBody, publicInvoicePayload, encodePublicInvoice, decodePublicInvoice, invoiceSmsHref, invoiceSmsIsIOS, publicInvoiceIdOk, newPublicInvoiceId, shortPublicInvoiceUrl, invoiceViewLink, publicInvoiceFromData };')();
 
 const bank = {
   name: 'Bluevine',
@@ -121,6 +121,21 @@ if (/754-263-6089|mike\.jackson|For questions/i.test(bareEmail)) fail('bare emai
 const sms = api.buildInvoiceSmsBody(inv, pay, bank, view);
 if (sms.indexOf('AMT-1042') < 0 || sms.indexOf('$1,860.00') < 0 || sms.indexOf('12/31/2026') < 0) fail('sms amount and due date');
 if (sms.indexOf(pay) < 0 || sms.indexOf('000111222333') < 0 || sms.indexOf(view) < 0) fail('sms payment choices');
+const short = api.shortPublicInvoiceUrl('Ab3kX9mQ2p');
+if (short !== 'https://mikejackson-stack.github.io/AMT-Imaging-Service-App/?i=Ab3kX9mQ2p') fail('short link format: ' + short);
+const freshId = api.newPublicInvoiceId();
+if (!api.publicInvoiceIdOk(freshId) || freshId.length !== 10) fail('new public id: ' + freshId);
+if (!/^https:\/\/mikejackson-stack\.github\.io\/AMT-Imaging-Service-App\/\?i=[0-9A-Za-z]{8,10}$/.test(api.shortPublicInvoiceUrl(freshId))) fail('generated short link');
+const smsShort = api.buildInvoiceSmsBody(inv, pay, bank, short);
+const smsLines = smsShort.split('\n');
+const linkAt = smsLines.indexOf(short);
+if (linkAt < 1 || smsLines[linkAt - 1] !== 'AMT Imaging Solutions – Invoice AMT-1042') fail('sms title line above the link: ' + smsLines.slice(linkAt - 1, linkAt + 1).join(' | '));
+if (smsShort.indexOf(pay) < 0 || smsShort.indexOf('000111222333') < 0 || smsShort.indexOf('111000025') < 0) fail('short sms still needs the pay link and bank details');
+if (api.invoiceViewLink(false, 'Ab3kX9mQ2p', view) !== view) fail('a failed public write falls back to the long link');
+if (api.invoiceViewLink(true, 'bad id', view) !== view) fail('a bad id falls back to the long link');
+if (api.invoiceViewLink(true, 'Ab3kX9mQ2p', view) !== short) fail('a successful write uses the short link');
+const oldParsed = api.decodePublicInvoice(view.slice(view.indexOf('#')));
+if (!oldParsed || oldParsed.num !== 'AMT-1042' || oldParsed.amount !== 1860 || oldParsed.bank.account !== '000111222333') fail('old #inv= links still decode');
 const bareSms = api.buildInvoiceSmsBody(inv, '', { ready: false }, '');
 if (bareSms.indexOf('Pay online') >= 0 || bareSms.indexOf('Routing number') >= 0) fail('sms payment choices with nothing configured');
 if (bareSms.indexOf('$1,860.00') < 0) fail('sms still needs the amount');
