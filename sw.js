@@ -38,7 +38,8 @@
 // Bumped from amt-v71 -> amt-v72 so phones pick up the Toshiba CT XC-log decoder and blank field forms (app v51).
 // Bumped from amt-v72 -> amt-v73 so the login page is no longer the inlined catalogs,
 // the base64 logo, or the eagerly loaded PDF library.
-const CACHE = 'amt-v73';
+// Bumped from amt-v73 -> amt-v74 so phones pick up invoice texting and payment options.
+const CACHE = 'amt-v74';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',

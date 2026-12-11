@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 python3 "$ROOT/scripts/syntax_check.py"
+node "$ROOT/scripts/invoice_pay_checks.js"
 
 # The internal note block from the PM agreement draft must never ship (repo is public).
 # Patterns are split so this script does not contain the forbidden phrases.

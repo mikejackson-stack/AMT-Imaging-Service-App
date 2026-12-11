@@ -739,6 +739,8 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
   <symbol id="ico-alert" viewBox="0 0 24 24"><path d="M12 4.4 21 19.2H3z"/><path d="M12 10.2v4.2M12 16.6v.7"/></symbol>
 </svg>
 
+<div id="publicInvoice" style="display:none;min-height:100vh;background:#edf0f5;padding:24px 16px 48px"></div>
+
 <!-- LOGIN -->
 <div id="loginScreen">
   <img class="login-logo" id="loginLogo" src="amt-logo.jpg" width="500" height="333" alt="AMT Imaging Solutions" fetchpriority="high">
@@ -1027,7 +1029,7 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
 <div id="panel-money" class="panel">
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px">
     <div class="sec-title" style="margin-bottom:0">💵 Money Tracker</div>
-    <button class="btn btn-sm" data-admin-only onclick="openStripeSettings()" style="background:#635bff;color:#fff;font-size:.75rem;padding:5px 14px;white-space:nowrap">💳 Stripe Settings</button>
+    <button class="btn btn-sm" data-admin-only onclick="openStripeSettings()" style="background:#635bff;color:#fff;font-size:.75rem;padding:5px 14px;white-space:nowrap">💳 Payment Settings</button>
     <button class="btn btn-sm" onclick="exportJobsCSV()" title="Export all jobs and invoices as CSV for Google Sheets" style="background:#16a34a;color:#fff;font-size:.75rem;padding:5px 14px;white-space:nowrap">📥 Jobs CSV</button>
     <button class="btn btn-sm" onclick="exportExpensesCSV()" title="Export all expenses as CSV for Google Sheets" style="background:#2563eb;color:#fff;font-size:.75rem;padding:5px 14px;white-space:nowrap">📥 Expenses CSV</button>
   </div>
@@ -1170,7 +1172,7 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
   </div>
   <div class="alert alert-info mt-12" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
   <span>💡 <strong>Mike Jackson</strong> · 📞 754-263-6089 · mike.jackson@amtimagingsolutions.com · 🌐 www.amtimagingsolutions.net · 🏅 Veteran-Owned</span>
-  <button class="btn btn-sm" data-admin-only onclick="openStripeSettings()" style="background:#635bff;color:#fff;font-size:.75rem;padding:5px 12px;white-space:nowrap">💳 Stripe Settings</button>
+  <button class="btn btn-sm" data-admin-only onclick="openStripeSettings()" style="background:#635bff;color:#fff;font-size:.75rem;padding:5px 12px;white-space:nowrap">💳 Payment Settings</button>
 </div>
 
   <!-- EMAIL SIGNATURE GENERATOR -->
@@ -1689,32 +1691,54 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
   </div>
   <div class="modal-footer" style="flex-wrap:wrap;gap:6px">
     <button class="btn btn-primary" onclick="generateStripePaymentLink()" id="stripeGenBtn" style="display:none">💳 Get Payment Link</button>
-    <button class="btn btn-sm" data-admin-only onclick="openStripeSettings()" id="stripeSetupBtn" style="background:#635bff;color:#fff;font-size:.75rem;padding:5px 12px;white-space:nowrap">💳 Stripe Setup</button>
+    <button class="btn btn-sm" data-admin-only onclick="openStripeSettings()" id="stripeSetupBtn" style="background:#635bff;color:#fff;font-size:.75rem;padding:5px 12px;white-space:nowrap">💳 Payment Settings</button>
     <button class="btn btn-success" onclick="saveInvoice()">💾 Save Invoice</button>
     <button class="btn btn-outline" onclick="closeModal('invoiceModal')">Cancel</button>
   </div></div>
 </div>
 
-<!-- ══ STRIPE SETTINGS MODAL ══ -->
+<!-- ══ PAYMENT SETTINGS MODAL ══ -->
 <div class="modal-overlay" id="stripeSettingsModal" style="display:none">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-header"><h3>💳 Stripe Payment Settings</h3><button class="modal-close" onclick="closeModal('stripeSettingsModal')">✕</button></div>
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header"><h3>💳 Payment Settings</h3><button class="modal-close" onclick="closeModal('stripeSettingsModal')">✕</button></div>
     <div class="modal-body">
       <div class="alert alert-info" style="font-size:.8rem;margin-bottom:12px">
-        Stripe payment links let customers pay invoices online by card or ACH. You need a <strong>Stripe restricted API key</strong> with <em>Payment Links: Write, Prices: Write, Products: Write</em> permissions.
+        Online payments use a Stripe restricted key stored only in this browser. Customers can pay by card or ACH when a key is saved. With no key, invoices still send. In the Stripe Dashboard, turn on ACH Direct Debit and set the payout bank to the Bluevine account so those deposits land there.
       </div>
       <div class="form-group">
         <label class="form-label">Stripe Restricted API Key</label>
-        <input class="form-control" id="stripeKeyInput" type="password" placeholder="rk_live_... or rk_test_..." style="font-family:monospace;font-size:.82rem">
-        <div style="font-size:.73rem;color:var(--text2);margin-top:4px">Use a restricted key — never your secret key. <a href="https://dashboard.stripe.com/apikeys" target="_blank" style="color:var(--blue2)">Get one at dashboard.stripe.com/apikeys →</a></div>
+        <input class="form-control" id="stripeKeyInput" type="password" autocomplete="off" placeholder="rk_live_... or rk_test_..." style="font-family:monospace;font-size:.82rem">
+        <div style="font-size:.73rem;color:var(--text2);margin-top:4px">Restricted key only, with Payment Links, Prices, and Products write. Leave blank to turn online pay links off on this browser. <a href="https://dashboard.stripe.com/apikeys" target="_blank" style="color:var(--blue2)">dashboard.stripe.com/apikeys</a></div>
       </div>
       <div class="form-group">
         <label class="form-label">Default Payment Description</label>
         <input class="form-control" id="stripeDescInput" placeholder="AMT Imaging Solutions — Field Service" style="font-size:.85rem">
       </div>
+      <div style="font-weight:800;font-size:.92rem;margin:14px 0 6px;color:var(--navy)">Direct bank transfer — Bluevine</div>
+      <p style="font-size:.75rem;color:var(--text2);margin-bottom:10px">Printed on the invoice under Payment options. Stored only in this browser, the same way the Stripe key is. After you save, this screen shows the last 4 digits only.</p>
+      <div class="form-group">
+        <label class="form-label">Bank name</label>
+        <input class="form-control" id="bankNameInput" autocomplete="off" placeholder="Bluevine" style="font-size:.85rem">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Account name</label>
+        <input class="form-control" id="bankAccountNameInput" autocomplete="off" placeholder="AMT Imaging Solutions LLC" style="font-size:.85rem">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ACH routing number</label>
+        <input class="form-control" id="bankRoutingInput" inputmode="numeric" autocomplete="off" placeholder="9 digits" style="font-size:.85rem">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Account number</label>
+        <input class="form-control" id="bankAccountInput" inputmode="numeric" autocomplete="off" placeholder="Account number" style="font-size:.85rem">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Wire routing number, if different</label>
+        <input class="form-control" id="bankWireInput" inputmode="numeric" autocomplete="off" placeholder="Leave blank if it matches ACH routing" style="font-size:.85rem">
+      </div>
       <div id="stripeTestResult" style="font-size:.8rem;margin-top:8px"></div>
     </div>
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap;gap:6px">
       <button class="btn btn-primary" onclick="saveStripeSettings()">💾 Save</button>
       <button class="btn btn-outline" onclick="testStripeKey()">🔌 Test Key</button>
       <button class="btn btn-outline" onclick="closeModal('stripeSettingsModal')">Cancel</button>
@@ -1722,7 +1746,35 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
   </div>
 </div>
 
+<!-- Text invoice -->
+<div class="modal-overlay" id="textInvoiceModal" style="display:none">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header"><h3>💬 Text invoice</h3><button class="modal-close" onclick="closeModal('textInvoiceModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Saved cell numbers</label>
+        <select class="form-control" id="textInvPick" onchange="pickTextInvoicePhone()"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Customer cell</label>
+        <input class="form-control" id="textInvPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-0100" oninput="updateTextInvoicePreview()">
+      </div>
+      <div id="textInvStatus" style="font-size:.78rem;color:var(--text2);margin-bottom:8px"></div>
+      <div class="form-group">
+        <label class="form-label">Message that opens in Messages</label>
+        <textarea class="form-control" id="textInvPreview" readonly style="min-height:340px;font-size:.8rem;white-space:pre-wrap"></textarea>
+      </div>
+      <div id="textInvHref" style="font-size:.68rem;color:var(--text2);word-break:break-all;max-height:4.6em;overflow:auto"></div>
+    </div>
+    <div class="modal-footer" style="flex-wrap:wrap;gap:6px">
+      <button class="btn btn-primary" type="button" onclick="sendInvoiceText()">Open Messages</button>
+      <button class="btn btn-outline" type="button" onclick="closeModal('textInvoiceModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- New Expense -->
+
 <div class="modal-overlay" id="expenseModal">
   <div class="modal"><div class="modal-header"><h3 id="expModalTitle">💸 Add Expense</h3><button class="modal-close" onclick="closeModal('expenseModal')">✕</button></div>
   <div class="modal-body">
@@ -2553,6 +2605,7 @@ function bridgeGoogleCredential(idToken){
   } else run();
 }
 function handleAuthedUser(user){
+  if(window.__amtPublicInvoice) return;
   if(!user){
     if(currentUser && currentUser.method!=='PIN'){
       sessionStorage.removeItem('amt_auth_v29');
@@ -3679,7 +3732,8 @@ function renderInvoiceList(){
       <div class="inv-item-actions">
         ${inv.status!=='Paid'?`<button class="btn btn-success btn-sm" onclick="markInvoicePaid('${inv.id}')">✅ Mark Paid</button>`:''}
         <button class="btn btn-primary btn-sm" onclick="saveInvoicePDF('${inv.id}')">📄 Save PDF</button>
-        <button class="btn btn-accent btn-sm" onclick="sendInvoiceEmail('${inv.id}')">📧 Send</button>
+        <button class="btn btn-accent btn-sm" onclick="sendInvoiceEmail('${inv.id}')">📧 Email</button>
+        <button class="btn btn-primary btn-sm" onclick="openTextInvoice('${inv.id}')">💬 Text</button>
         <button class="btn btn-warning btn-sm" onclick="editInvoice('${inv.id}')">✏️ Edit</button>
         <button class="btn btn-danger btn-sm" onclick="deleteRecord('invoice','${inv.id}')">🗑</button>
       </div>
@@ -3775,11 +3829,23 @@ function openInvoiceModal(id){
   }
   openModal('invoiceModal');
   refreshStripeUI();
-  document.getElementById('stripePaySection').style.display='none';
-  document.getElementById('stripeLinkUrl').value='';
-  document.getElementById('stripeLinkStatus').innerHTML='';
-  document.getElementById('stripeCopyBtn').disabled=true;
-  window._currentStripeLink=null;
+  const savedInv = id ? invoices.find(x=>x.id===id) : null;
+  const formCents = Math.round((parseFloat(document.getElementById('inv_amount').value)||0)*100);
+  if(savedInv && isStripePayUrl(savedInv.payUrl) && stripeRestrictedKey() && Number(savedInv.payAmountCents)===formCents && formCents>0){
+    document.getElementById('stripePaySection').style.display='';
+    document.getElementById('stripeLinkUrl').value=savedInv.payUrl;
+    document.getElementById('stripeLinkStatus').textContent='Saved for this amount';
+    document.getElementById('stripeCopyBtn').disabled=false;
+    window._currentStripeLink=savedInv.payUrl;
+    window._currentStripeAmountCents=formCents;
+  } else {
+    document.getElementById('stripePaySection').style.display='none';
+    document.getElementById('stripeLinkUrl').value='';
+    document.getElementById('stripeLinkStatus').textContent='';
+    document.getElementById('stripeCopyBtn').disabled=true;
+    window._currentStripeLink=null;
+    window._currentStripeAmountCents=null;
+  }
   offerFormDraft('invoice:'+(editingInvId||'new'));
 }
 function editInvoice(id){openInvoiceModal(id);}
@@ -3802,6 +3868,11 @@ function saveInvoice(){
     created:editingInvId?undefined:new Date().toISOString(),
     updated:new Date().toISOString()
   };
+  const payCents=Math.round(amount*100);
+  if(window._currentStripeLink && window._currentStripeAmountCents===payCents && typeof isStripePayUrl==='function' && isStripePayUrl(window._currentStripeLink)){
+    inv.payUrl=window._currentStripeLink;
+    inv.payAmountCents=payCents;
+  }
   let storedInv;
   if(editingInvId){
     const idx=invoices.findIndex(x=>x.id===editingInvId);
@@ -7081,9 +7152,379 @@ function refreshExplorer(){
 // ════════════════════════════════════════════════════
 // PDF INVOICE GENERATION + EMAIL SEND
 // ════════════════════════════════════════════════════
+// <invoice-pay-pure>
+// Payment text, SMS links, and the customer invoice hash. No secrets and no DOM.
+var INVOICE_PUBLIC_ORIGIN = 'https://mikejackson-stack.github.io/AMT-Imaging-Service-App/';
+
+function maskLast4(value){
+  const d = String(value == null ? '' : value).replace(/\D/g, '');
+  if(!d) return '';
+  return '\u2022\u2022\u2022\u2022' + d.slice(-4);
+}
+
+function resolveBankSecret(typed, stored){
+  const v = String(typed == null ? '' : typed).trim();
+  const prev = String(stored == null ? '' : stored).replace(/\D/g, '');
+  if(!v) return '';
+  if(prev && v === maskLast4(prev)) return prev;
+  if(/[\u2022*]/.test(v)) return prev;
+  return v.replace(/\D/g, '');
+}
+
+function invoiceMoneyPlain(amount){
+  const n = Number(amount);
+  const v = isFinite(n) ? Math.abs(n) : 0;
+  const parts = v.toFixed(2).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return '$' + parts.join('.');
+}
+
+function invoiceDateLabel(iso){
+  if(!iso) return 'Net 30';
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(!m) return String(iso);
+  return m[2] + '/' + m[3] + '/' + m[1];
+}
+
+function isStripePayUrl(url){
+  return /^https:\/\/(?:[a-z0-9-]+\.)*stripe\.com\//i.test(String(url || ''));
+}
+
+function invoicePaymentLines(payUrl, bank){
+  const lines = [];
+  const online = isStripePayUrl(payUrl) ? String(payUrl) : '';
+  const hasBank = !!(bank && bank.routing && bank.account);
+  if(online){
+    lines.push((hasBank ? '1. ' : '') + 'Pay online by card or ACH: ' + online);
+  }
+  if(hasBank){
+    lines.push((online ? '2. ' : '') + 'Direct bank transfer (ACH or wire)');
+    lines.push('Account name: ' + (bank.accountName || 'AMT Imaging Solutions LLC'));
+    if(bank.name) lines.push('Bank: ' + bank.name);
+    lines.push('Routing number: ' + bank.routing);
+    lines.push('Account number: ' + bank.account);
+    if(bank.wire && bank.wire !== bank.routing) lines.push('Wire routing number: ' + bank.wire);
+  }
+  return lines;
+}
+
+function buildInvoiceEmailBody(inv, filename, payUrl, bank, viewUrl){
+  const lines = [
+    'Dear ' + ((inv && inv.client) ? inv.client : 'Customer') + ',',
+    '',
+    'Please find your invoice attached (saved to your Downloads as ' + filename + ').',
+    '',
+    'Invoice: ' + ((inv && inv.num) || ''),
+    'Amount due: ' + invoiceMoneyPlain(inv && inv.amount),
+    'Due date: ' + invoiceDateLabel(inv && inv.due),
+    ''
+  ];
+  const pay = invoicePaymentLines(payUrl, bank);
+  if(pay.length){
+    lines.push('Payment options:');
+    pay.forEach(function(line){ lines.push(line); });
+    lines.push('');
+  }
+  if(viewUrl){
+    lines.push('View invoice: ' + viewUrl);
+    lines.push('');
+  }
+  lines.push('Thank you for your business!');
+  return lines.join('\n');
+}
+
+function buildInvoiceSmsBody(inv, payUrl, bank, viewUrl){
+  const lines = [
+    'AMT Imaging Solutions invoice ' + ((inv && inv.num) || ''),
+    'Amount due: ' + invoiceMoneyPlain(inv && inv.amount),
+    'Due: ' + invoiceDateLabel(inv && inv.due)
+  ];
+  const desc = String((inv && inv.desc) || '').replace(/\s+/g, ' ').trim();
+  if(desc) lines.push(desc.slice(0, 120));
+  lines.push('');
+  const pay = invoicePaymentLines(payUrl, bank);
+  if(pay.length){
+    lines.push('How to pay:');
+    pay.forEach(function(line){ lines.push(line); });
+  } else {
+    lines.push('Payment instructions are on the invoice.');
+  }
+  if(viewUrl){
+    lines.push('');
+    lines.push('View invoice: ' + viewUrl);
+  }
+  return lines.join('\n');
+}
+
+function publicInvoicePayload(inv, payUrl, bank){
+  const o = {
+    v: 1,
+    n: String((inv && inv.num) || '').slice(0, 40),
+    c: String((inv && inv.client) || '').slice(0, 80),
+    a: Math.round((Number(inv && inv.amount) || 0) * 100),
+    due: String((inv && inv.due) || '').slice(0, 32),
+    s: String((inv && inv.desc) || '').replace(/\s+/g, ' ').trim().slice(0, 180)
+  };
+  if(isStripePayUrl(payUrl)) o.p = String(payUrl);
+  if(bank && bank.routing && bank.account){
+    o.b = [
+      String(bank.name || '').slice(0, 40),
+      String(bank.accountName || '').slice(0, 80),
+      String(bank.routing).replace(/\D/g, '').slice(0, 9),
+      String(bank.account).replace(/\D/g, '').slice(0, 17),
+      String(bank.wire || '').replace(/\D/g, '').slice(0, 9)
+    ];
+  }
+  return o;
+}
+
+function encodePublicInvoice(payload){
+  const json = JSON.stringify(payload);
+  const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return INVOICE_PUBLIC_ORIGIN + '#inv=' + b64;
+}
+
+function decodePublicInvoice(hash){
+  const m = String(hash || '').match(/(?:^#|[?#&])inv=([A-Za-z0-9_-]{8,4000})/);
+  if(!m) return null;
+  try {
+    let s = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    while(s.length % 4) s += '=';
+    const o = JSON.parse(decodeURIComponent(escape(atob(s))));
+    if(!o || o.v !== 1 || typeof o !== 'object') return null;
+    let bank = null;
+    if(Array.isArray(o.b) && o.b.length >= 4){
+      const routing = String(o.b[2] || '').replace(/\D/g, '').slice(0, 9);
+      const account = String(o.b[3] || '').replace(/\D/g, '').slice(0, 17);
+      if(routing && account){
+        bank = {
+          name: String(o.b[0] || '').slice(0, 40),
+          accountName: String(o.b[1] || '').slice(0, 80),
+          routing: routing,
+          account: account,
+          wire: String(o.b[4] || '').replace(/\D/g, '').slice(0, 9),
+          ready: true
+        };
+      }
+    }
+    const cents = Number(o.a);
+    return {
+      num: String(o.n || '').slice(0, 40),
+      client: String(o.c || '').slice(0, 80),
+      amount: (isFinite(cents) ? cents : 0) / 100,
+      due: String(o.due || '').slice(0, 32),
+      desc: String(o.s || '').slice(0, 180),
+      payUrl: isStripePayUrl(o.p) ? String(o.p) : '',
+      bank: bank
+    };
+  } catch(e){
+    return null;
+  }
+}
+
+function invoiceSmsHref(phone, body, isiOS){
+  let digits = String(phone == null ? '' : phone).replace(/\D/g, '');
+  if(digits.length === 10) digits = '1' + digits;
+  const n = digits ? '+' + digits : '';
+  const sep = isiOS ? '&' : '?';
+  return 'sms:' + n + sep + 'body=' + encodeURIComponent(String(body == null ? '' : body));
+}
+
+function invoiceSmsIsIOS(){
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
+  const touch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints) || 0;
+  return /iPad|iPhone|iPod/.test(ua) || (plat === 'MacIntel' && touch > 1);
+}
+// </invoice-pay-pure>
+
+const AMT_BANK_LS = {
+  name: 'amt_bank_name',
+  accountName: 'amt_bank_account_name',
+  routing: 'amt_bank_routing',
+  account: 'amt_bank_account',
+  wire: 'amt_bank_wire_routing'
+};
+
+function stripeRestrictedKey(){
+  try { return String(localStorage.getItem('amt_stripe_key') || '').trim(); }
+  catch(e){ return ''; }
+}
+
+function loadBankSettings(){
+  function g(k){
+    try { return String(localStorage.getItem(k) || '').trim(); }
+    catch(e){ return ''; }
+  }
+  const bank = {
+    name: g(AMT_BANK_LS.name).slice(0, 40),
+    accountName: g(AMT_BANK_LS.accountName).slice(0, 80),
+    routing: g(AMT_BANK_LS.routing).replace(/\D/g, '').slice(0, 9),
+    account: g(AMT_BANK_LS.account).replace(/\D/g, '').slice(0, 17),
+    wire: g(AMT_BANK_LS.wire).replace(/\D/g, '').slice(0, 9)
+  };
+  bank.ready = !!(bank.routing && bank.account);
+  return bank;
+}
+
+function putLocalSetting(key, value){
+  try {
+    if(value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch(e){}
+}
+
+function invoicePayUrlForOutput(inv){
+  if(!inv || !stripeRestrictedKey()) return '';
+  const cents = Math.round((Number(inv.amount) || 0) * 100);
+  if(cents <= 0) return '';
+  if(isStripePayUrl(inv.payUrl) && Number(inv.payAmountCents) === cents) return inv.payUrl;
+  if(isStripePayUrl(window._currentStripeLink) && Number(window._currentStripeAmountCents) === cents) return window._currentStripeLink;
+  return '';
+}
+
+function buildPublicInvoiceUrl(inv, payUrl, bank){
+  return encodePublicInvoice(publicInvoicePayload(inv, payUrl, bank));
+}
+
+function fitInvoiceMessage(inv, phone){
+  const payUrl = invoicePayUrlForOutput(inv);
+  const bank = loadBankSettings();
+  const isiOS = invoiceSmsIsIOS();
+  const usable = String(phone || '').replace(/\D/g, '').length >= 10;
+  const dial = usable ? phone : '5555550100';
+  let view = buildPublicInvoiceUrl(inv, payUrl, bank);
+  let body = buildInvoiceSmsBody(inv, payUrl, bank, view);
+  let href = invoiceSmsHref(dial, body, isiOS);
+  let dropped = false;
+  if(href.length > 1800){
+    dropped = true;
+    view = '';
+    body = buildInvoiceSmsBody(inv, payUrl, bank, '');
+    href = invoiceSmsHref(dial, body, isiOS);
+  }
+  return {body: body, href: usable ? href : '', view: view, droppedView: dropped, payUrl: payUrl, bank: bank};
+}
+
+function fitInvoiceEmail(inv, filename){
+  const payUrl = invoicePayUrlForOutput(inv);
+  const bank = loadBankSettings();
+  let view = inv ? buildPublicInvoiceUrl(inv, payUrl, bank) : '';
+  let body = buildInvoiceEmailBody(inv, filename, payUrl, bank, view);
+  if(encodeURIComponent(body).length > 1700){
+    view = '';
+    body = buildInvoiceEmailBody(inv, filename, payUrl, bank, '');
+  }
+  return {body: body, view: view, payUrl: payUrl, bank: bank};
+}
+
+function drawInvoicePaymentOptions(doc, inv, y){
+  const lines = invoicePaymentLines(invoicePayUrlForOutput(inv), loadBankSettings());
+  if(!lines.length) return y;
+  const W = 210, margin = 18;
+  const wrapped = [{bold: true, text: 'Payment options', size: 9, color: [10, 22, 40]}];
+  lines.forEach(function(line){
+    const parts = doc.splitTextToSize(line, W - margin * 2 - 6);
+    const lead = /^(?:\d+\. )?(?:Pay online|Direct bank)/.test(line);
+    parts.forEach(function(part, idx){
+      const isUrl = part.indexOf('https://') >= 0 || (line.indexOf('https://') >= 0 && idx > 0);
+      wrapped.push({
+        bold: idx === 0 && lead,
+        text: part,
+        size: 8,
+        color: isUrl ? [21, 101, 192] : [10, 22, 40]
+      });
+    });
+  });
+  const boxH = 6 + wrapped.length * 4.2;
+  const pageH = doc.internal.pageSize.getHeight();
+  if(y + boxH > pageH - 16){
+    doc.addPage();
+    y = 18;
+  }
+  doc.setFillColor(240, 247, 255);
+  doc.setDrawColor(21, 101, 192);
+  doc.rect(margin, y, W - margin * 2, boxH, 'FD');
+  let ty = y + 5;
+  wrapped.forEach(function(line){
+    doc.setFont('helvetica', line.bold ? 'bold' : 'normal');
+    doc.setFontSize(line.size);
+    doc.setTextColor(line.color[0], line.color[1], line.color[2]);
+    doc.text(line.text, margin + 3, ty);
+    ty += 4.2;
+  });
+  return y + boxH + 4;
+}
+
+function renderPublicInvoiceHtml(inv){
+  const pay = invoicePaymentLines(inv.payUrl, inv.bank);
+  let payHtml = '';
+  if(pay.length){
+    payHtml = '<div style="margin-top:18px;background:#f0f7ff;border:1.5px solid #1565c0;border-radius:10px;padding:14px">'
+      + '<div style="font-weight:800;color:#0a1628;margin-bottom:8px">Payment options</div>'
+      + pay.map(function(line){
+          const at = line.indexOf('https://');
+          if(at >= 0){
+            const url = line.slice(at);
+            if(!isStripePayUrl(url)) return '<div style="margin:4px 0;font-size:.92rem">' + esc(line) + '</div>';
+            return '<div style="margin:4px 0;font-size:.92rem">' + esc(line.slice(0, at))
+              + '<a href="' + esc(url) + '" style="color:#1565c0;word-break:break-all">' + esc(url) + '</a></div>';
+          }
+          return '<div style="margin:4px 0;font-size:.92rem">' + esc(line) + '</div>';
+        }).join('')
+      + (isStripePayUrl(inv.payUrl)
+        ? '<a href="' + esc(inv.payUrl) + '" style="display:inline-block;margin-top:10px;background:#1565c0;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;border-radius:8px">Pay online</a>'
+        : '')
+      + '</div>';
+  }
+  return '<div style="max-width:640px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 8px 28px rgba(10,22,40,.12)">'
+    + '<div style="background:#0a1628;color:#fff;padding:18px 20px">'
+    + '<div style="font-weight:800;font-size:1.15rem">AMT Imaging Solutions LLC</div>'
+    + '<div style="opacity:.85;font-size:.8rem;margin-top:4px">Invoice ' + esc(inv.num || '') + '</div>'
+    + '</div>'
+    + '<div style="padding:18px 20px">'
+    + '<div style="font-size:.78rem;color:#6b7280">BILL TO</div>'
+    + '<div style="font-weight:700;font-size:1.05rem">' + esc(inv.client || 'Customer') + '</div>'
+    + (inv.desc ? '<p style="margin:10px 0 0;color:#374151">' + esc(inv.desc) + '</p>' : '')
+    + '<div style="display:flex;justify-content:space-between;gap:12px;margin-top:16px;background:#f4f6f9;border-radius:10px;padding:12px">'
+    + '<div><div style="font-size:.72rem;color:#6b7280">DUE</div><div style="font-weight:700">' + esc(invoiceDateLabel(inv.due)) + '</div></div>'
+    + '<div style="text-align:right"><div style="font-size:.72rem;color:#6b7280">AMOUNT DUE</div><div style="font-weight:800;font-size:1.25rem;color:#0a1628">' + esc(invoiceMoneyPlain(inv.amount)) + '</div></div>'
+    + '</div>'
+    + payHtml
+    + '<p style="margin-top:16px;font-size:.85rem;color:#374151">Thank you for your business.</p>'
+    + '</div>'
+    + '<div style="background:#0a1628;color:#fff;font-size:.72rem;text-align:center;padding:10px 12px">AMT Imaging Solutions LLC · 754-263-6089 · mike.jackson@amtimagingsolutions.com</div>'
+    + '</div>';
+}
+
+function showPublicInvoiceFromLocation(){
+  const hash = String(location.hash || '');
+  if(hash.indexOf('inv=') < 0) return false;
+  window.__amtPublicInvoice = true;
+  const login = document.getElementById('loginScreen');
+  const app = document.getElementById('mainApp');
+  const host = document.getElementById('publicInvoice');
+  if(login) login.style.display = 'none';
+  if(app) app.style.display = 'none';
+  if(!host) return true;
+  host.style.display = 'block';
+  const parsed = decodePublicInvoice(hash);
+  if(!parsed){
+    host.innerHTML = '<div style="max-width:480px;margin:48px auto;background:#fff;border-radius:16px;padding:24px;text-align:center">'
+      + '<h1 style="font-size:1.1rem;color:#0a1628">This invoice link is not valid</h1>'
+      + '<p style="color:#4b5563;margin-top:8px">Ask AMT Imaging Solutions to send the invoice again.</p></div>';
+    return true;
+  }
+  document.title = 'Invoice ' + (parsed.num || '') + ' — AMT Imaging Solutions';
+  host.innerHTML = renderPublicInvoiceHtml(parsed);
+  return true;
+}
+
+
 async function buildInvoicePDF(invId){
   const inv = invId ? invoices.find(x=>x.id===invId) : null;
   if(!inv && invId){ alert('Invoice not found.'); return null; }
+  if(inv) await ensureInvoicePayLink(inv);
   let jsPDF;
   try { jsPDF = await loadJsPDF(); }
   catch(e){ alert('PDF library did not load. Check the connection and try again.'); return null; }
@@ -7202,26 +7643,14 @@ async function buildInvoicePDF(invId){
   const lines = doc.splitTextToSize(terms, W-margin*2);
   doc.text(lines,margin,y); y+= lines.length*4+6;
 
-  // ── Footer ──
-  doc.setFillColor(10,22,40);
-  doc.rect(0,285,W,12,'F');
-  doc.setTextColor(255,255,255); doc.setFontSize(7);
-  doc.text('AMT Imaging Solutions LLC  |  754-263-6089  |  mike.jackson@amtimagingsolutions.com  |  www.amtimagingsolutions.net  |  Veteran-Owned Business',W/2,292,{align:'center'});
+  // ── Payment options, then the company footer on the current page ──
+  y = drawInvoicePaymentOptions(doc, inv, y);
 
-  // Payment link if available
-  if(window._currentStripeLink){
-    doc.setFillColor(240,247,255);
-    doc.rect(margin, y, W-margin*2, 14, 'F');
-    doc.setDrawColor(21,101,192);
-    doc.rect(margin, y, W-margin*2, 14);
-    doc.setTextColor(21,101,192);
-    doc.setFontSize(8); doc.setFont('helvetica','bold');
-    doc.text('Pay Online:', margin+3, y+5.5);
-    doc.setFont('helvetica','normal');
-    doc.text(window._currentStripeLink, margin+24, y+5.5);
-    doc.setTextColor(100,100,100); doc.setFontSize(7);
-    doc.text('Click the link above or scan with your phone to pay by card or bank transfer.', margin+3, y+11);
-  }
+  const pageH = doc.internal.pageSize.getHeight();
+  doc.setFillColor(10,22,40);
+  doc.rect(0, pageH - 12, W, 12, 'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(7); doc.setFont('helvetica','normal');
+  doc.text('AMT Imaging Solutions LLC  |  754-263-6089  |  mike.jackson@amtimagingsolutions.com  |  www.amtimagingsolutions.net  |  Veteran-Owned Business', W/2, pageH - 5, {align:'center'});
 
   return doc;
 }
@@ -7240,22 +7669,16 @@ async function sendInvoiceEmail(invId){
   if(!email||!email.includes('@')){ if(email!==null) alert('Invalid email address.'); return; }
   const doc = await buildInvoicePDF(invId);
   if(!doc) return;
-  // Generate PDF blob and open mailto with instructions
   const filename = 'AMT_Invoice_'+(inv?(inv.num||'Invoice').replace(/[^a-z0-9]/gi,'_'):'Quote')+'.pdf';
   doc.save(filename);
-  // Open mailto (PDF saved to downloads for attachment)
+  const packed = fitInvoiceEmail(inv, filename);
   const subject = encodeURIComponent('Invoice from AMT Imaging Solutions - '+(inv?inv.num||'':''));
-  const body = encodeURIComponent(
-    'Dear '+(inv?inv.client:'Customer')+',\n\n'+
-    'Please find your invoice attached (saved to your Downloads as '+filename+').\n\n'+
-    'Amount Due: $'+((inv&&inv.amount)||'0.00')+'\n'+
-    'Due Date: '+(inv&&inv.due?inv.due:'Net 30')+'\n\n'+
-    'For questions, contact:\nMike Jackson\nAMT Imaging Solutions LLC\n754-263-6089\nmike.jackson@amtimagingsolutions.com\nwww.amtimagingsolutions.net\n\n'+
-    'Thank you for your business!'
-  );
-  window.open('mailto:'+email+'?subject='+subject+'&body='+body);
-  alert('✅ Invoice PDF saved to your Downloads.\n📧 Email draft opened to: '+email+'\n\nAttach the PDF file from your Downloads folder before sending.');
+  window.open('mailto:'+email+'?subject='+subject+'&body='+encodeURIComponent(packed.body));
+  let extra = '';
+  if(window._stripeLinkError) extra = '\n\nOnline pay link was not added ('+window._stripeLinkError+'). Bank transfer details are included when they are saved in Payment Settings.';
+  alert('✅ Invoice PDF saved to your Downloads.\n📧 Email draft opened to: '+email+'\n\nAttach the PDF file from your Downloads folder before sending.'+extra);
 }
+
 
 // ════════════════════════════════════════════════════
 // PARTS DATABASE -- localStorage key
@@ -7520,138 +7943,339 @@ function generateHoldHarmless(){
 
 // Auto-update preview when any HH field changes
 // ── GitHub Settings & Scan functions ──
-// ══ STRIPE PAYMENT LINK FUNCTIONS ══
-// Key is stored in localStorage only (amt_stripe_key) — never hardcoded in source.
-// Enter your restricted key via the 💳 Stripe Settings button on the invoice panel.
+// ══ STRIPE + BANK PAYMENT SETTINGS ══
+// The restricted key and Bluevine numbers live in localStorage only.
+// Nothing here is a real key or account number.
+
+function persistInvoiceFields(id, patch){
+  if(id == null || id === '') return;
+  if(typeof isViewOnly === 'function' && isViewOnly()) return;
+  const idx = invoices.findIndex(function(x){ return x && x.id === id; });
+  if(idx < 0) return;
+  const prev = invoices[idx];
+  let changed = false;
+  Object.keys(patch || {}).forEach(function(k){
+    if(prev[k] !== patch[k]){ prev[k] = patch[k]; changed = true; }
+  });
+  if(!changed) return;
+  amtStamp(prev);
+  amtMarkPending('invoices', prev);
+  saveInvoices();
+}
+
+async function stripePost(key, path, fields){
+  const body = new URLSearchParams();
+  fields.forEach(function(pair){ body.append(pair[0], String(pair[1])); });
+  const resp = await fetch('https://api.stripe.com/v1/' + path, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + key,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: body.toString()
+  });
+  let data = {};
+  try { data = await resp.json(); } catch(e){}
+  if(!resp.ok){
+    throw new Error((data.error && data.error.message) || ('Stripe error ' + resp.status));
+  }
+  return data;
+}
+
+async function createStripePaymentLink(key, inv){
+  const cents = Math.round((Number(inv.amount) || 0) * 100);
+  const client = String(inv.client || 'Customer').slice(0, 120);
+  const invNum = String(inv.num || '').slice(0, 40);
+  const productName = (invNum ? invNum + ' - ' : '') + client;
+  const price = await stripePost(key, 'prices', [
+    ['unit_amount', String(cents)],
+    ['currency', 'usd'],
+    ['product_data[name]', productName.slice(0, 250)]
+  ]);
+  const base = [
+    ['line_items[0][price]', price.id],
+    ['line_items[0][quantity]', '1']
+  ];
+  if(invNum) base.push(['metadata[invoice_num]', invNum]);
+  base.push(['metadata[client]', client]);
+  const withAch = base.concat([
+    ['payment_method_types[0]', 'card'],
+    ['payment_method_types[1]', 'us_bank_account']
+  ]);
+  try {
+    const link = await stripePost(key, 'payment_links', withAch);
+    return link.url || '';
+  } catch(e){
+    const msg = String(e && e.message || '').toLowerCase();
+    if(msg.indexOf('payment_method') >= 0 || msg.indexOf('us_bank_account') >= 0 || msg.indexOf('payment method') >= 0){
+      const link = await stripePost(key, 'payment_links', base);
+      return link.url || '';
+    }
+    throw e;
+  }
+}
+
+async function ensureInvoicePayLink(inv){
+  window._stripeLinkError = '';
+  if(!inv) return '';
+  const key = stripeRestrictedKey();
+  if(!key) return '';
+  const cents = Math.round((Number(inv.amount) || 0) * 100);
+  if(cents <= 0){
+    window._stripeLinkError = 'Enter an invoice amount first.';
+    return '';
+  }
+  if(isStripePayUrl(inv.payUrl) && Number(inv.payAmountCents) === cents){
+    window._currentStripeLink = inv.payUrl;
+    window._currentStripeAmountCents = cents;
+    return inv.payUrl;
+  }
+  try {
+    const url = await createStripePaymentLink(key, inv);
+    if(!isStripePayUrl(url)) throw new Error('Stripe did not return a payment link.');
+    window._currentStripeLink = url;
+    window._currentStripeAmountCents = cents;
+    const stored = inv.id && invoices.find(function(x){ return x && x.id === inv.id; });
+    if(stored && Math.round((Number(stored.amount) || 0) * 100) === cents){
+      persistInvoiceFields(inv.id, {payUrl: url, payAmountCents: cents});
+    }
+    inv.payUrl = url;
+    inv.payAmountCents = cents;
+    return url;
+  } catch(e){
+    window._stripeLinkError = (e && e.message) || 'Could not create the pay link.';
+    console.warn('[AMT pay link]', window._stripeLinkError);
+    return '';
+  }
+}
 
 function openStripeSettings(){
-  if(!isAdminOwner()){ alert('Stripe keys are owner-only.'); return; }
-  document.getElementById('stripeKeyInput').value = localStorage.getItem('amt_stripe_key')||'';
-  document.getElementById('stripeDescInput').value = localStorage.getItem('amt_stripe_desc')||'AMT Imaging Solutions - Field Service';
-  document.getElementById('stripeTestResult').innerHTML = '';
+  if(!isAdminOwner()){ alert('Payment settings are owner-only.'); return; }
+  const keyEl = document.getElementById('stripeKeyInput');
+  const descEl = document.getElementById('stripeDescInput');
+  if(keyEl) keyEl.value = stripeRestrictedKey();
+  if(descEl) descEl.value = localStorage.getItem('amt_stripe_desc') || 'AMT Imaging Solutions - Field Service';
+  const bank = loadBankSettings();
+  const set = function(id, value){ const el = document.getElementById(id); if(el) el.value = value || ''; };
+  set('bankNameInput', bank.name);
+  set('bankAccountNameInput', bank.accountName);
+  set('bankRoutingInput', bank.routing ? maskLast4(bank.routing) : '');
+  set('bankAccountInput', bank.account ? maskLast4(bank.account) : '');
+  set('bankWireInput', bank.wire ? maskLast4(bank.wire) : '');
+  const res = document.getElementById('stripeTestResult');
+  if(res) res.textContent = '';
   openModal('stripeSettingsModal');
 }
 
 function saveStripeSettings(){
-  if(!isAdminOwner()){ alert('Stripe keys are owner-only.'); return; }
+  if(!isAdminOwner()){ alert('Payment settings are owner-only.'); return; }
   const key = document.getElementById('stripeKeyInput').value.trim();
   const desc = document.getElementById('stripeDescInput').value.trim();
-  if(!key){ alert('Please enter your Stripe restricted API key.'); return; }
-  localStorage.setItem('amt_stripe_key', key);
+  const prev = loadBankSettings();
+  const name = document.getElementById('bankNameInput').value.trim().slice(0, 40);
+  const accountName = document.getElementById('bankAccountNameInput').value.trim().slice(0, 80);
+  const routing = resolveBankSecret(document.getElementById('bankRoutingInput').value, prev.routing);
+  const account = resolveBankSecret(document.getElementById('bankAccountInput').value, prev.account);
+  const wire = resolveBankSecret(document.getElementById('bankWireInput').value, prev.wire);
+  if(routing && routing.length !== 9){ alert('ACH routing number must be 9 digits.'); return; }
+  if(account && (account.length < 4 || account.length > 17)){ alert('Account number should be 4 to 17 digits.'); return; }
+  if(wire && wire.length !== 9){ alert('Wire routing number must be 9 digits, or leave it blank when it matches the ACH routing number.'); return; }
+  if((routing && !account) || (!routing && account)){ alert('Enter both the routing number and the account number, or clear both.'); return; }
+  if(key) localStorage.setItem('amt_stripe_key', key);
+  else localStorage.removeItem('amt_stripe_key');
   localStorage.setItem('amt_stripe_desc', desc || 'AMT Imaging Solutions - Field Service');
+  putLocalSetting(AMT_BANK_LS.name, name);
+  putLocalSetting(AMT_BANK_LS.accountName, accountName);
+  putLocalSetting(AMT_BANK_LS.routing, routing);
+  putLocalSetting(AMT_BANK_LS.account, account);
+  putLocalSetting(AMT_BANK_LS.wire, wire && wire !== routing ? wire : '');
   closeModal('stripeSettingsModal');
   refreshStripeUI();
 }
 
 function refreshStripeUI(){
-  const key = localStorage.getItem('amt_stripe_key');
-  const genBtn   = document.getElementById('stripeGenBtn');
-  const setupBtn = document.getElementById('stripeSetupBtn');
-  const section  = document.getElementById('stripePaySection');
-  if(genBtn)   genBtn.style.display   = key ? '' : 'none';
-  if(setupBtn) setupBtn.style.display = key ? 'none' : '';
+  const key = stripeRestrictedKey();
+  const genBtn = document.getElementById('stripeGenBtn');
+  const section = document.getElementById('stripePaySection');
+  if(genBtn) genBtn.style.display = key ? '' : 'none';
   if(section && !key) section.style.display = 'none';
 }
 
 async function testStripeKey(){
   const key = document.getElementById('stripeKeyInput').value.trim();
   const res = document.getElementById('stripeTestResult');
-  if(!key){ res.innerHTML='<span style="color:red">Enter a key first.</span>'; return; }
-  res.innerHTML = '..Testing..';
+  if(!key){ res.textContent = 'Enter a key first.'; res.style.color = '#b91c1c'; return; }
+  res.textContent = 'Testing…'; res.style.color = '';
   try {
     const r = await fetch('https://api.stripe.com/v1/products?limit=1', {
-      headers: { 'Authorization': 'Bearer '+key }
+      headers: { 'Authorization': 'Bearer ' + key }
     });
     if(r.ok){
-      res.innerHTML = '<span style="color:green">Key is valid - Stripe connected!</span>';
+      res.textContent = 'Key is valid. Stripe is connected.';
+      res.style.color = '#15803d';
     } else {
       const err = await r.json();
-      res.innerHTML = '<span style="color:red">Invalid: '+( err.error&&err.error.message||'Bad key')+'</span>';
+      res.textContent = 'Invalid: ' + ((err.error && err.error.message) || 'Bad key');
+      res.style.color = '#b91c1c';
     }
   } catch(e){
-    res.innerHTML = '<span style="color:red">Network error: '+e.message+'</span>';
+    res.textContent = 'Network error: ' + e.message;
+    res.style.color = '#b91c1c';
   }
 }
 
 async function generateStripePaymentLink(){
-  const key = localStorage.getItem('amt_stripe_key');
-  if(!key){ openStripeSettings(); return; }
-
-  const amount = parseFloat(document.getElementById('inv_amount').value)||0;
+  if(!stripeRestrictedKey()){ openStripeSettings(); return; }
+  const amount = parseFloat(document.getElementById('inv_amount').value) || 0;
   if(amount <= 0){ alert('Enter an invoice amount first.'); return; }
-
-  const client = document.getElementById('inv_client').value || 'Customer';
-  const invNum = document.getElementById('inv_num').value || '';
+  const section = document.getElementById('stripePaySection');
   const statusEl = document.getElementById('stripeLinkStatus');
   const urlInput = document.getElementById('stripeLinkUrl');
   const copyBtn = document.getElementById('stripeCopyBtn');
-  const section = document.getElementById('stripePaySection');
-
-  section.style.display = '';
-  statusEl.innerHTML = 'Creating...';
-  urlInput.value = '';
-  copyBtn.disabled = true;
-
-  try {
-    const amountCents = Math.round(amount * 100);
-    const productName = (invNum ? invNum+' - ' : '') + client;
-
-    const priceBody = new URLSearchParams();
-    priceBody.append('unit_amount', amountCents);
-    priceBody.append('currency', 'usd');
-    priceBody.append('product_data[name]', productName);
-
-    const priceResp = await fetch('https://api.stripe.com/v1/prices', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer '+key,
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: priceBody.toString()
-    });
-
-    if(!priceResp.ok){ const e=await priceResp.json(); throw new Error(e.error&&e.error.message||'Price error'); }
-    const price = await priceResp.json();
-
-    const linkBody = new URLSearchParams();
-    linkBody.append('line_items[0][price]', price.id);
-    linkBody.append('line_items[0][quantity]', '1');
-    if(invNum) linkBody.append('metadata[invoice_num]', invNum);
-    linkBody.append('metadata[client]', client);
-
-    const linkResp = await fetch('https://api.stripe.com/v1/payment_links', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer '+key,
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: linkBody.toString()
-    });
-
-    if(!linkResp.ok){ const e=await linkResp.json(); throw new Error(e.error&&e.error.message||'Link error'); }
-    const link = await linkResp.json();
-
-    urlInput.value = link.url;
-    copyBtn.disabled = false;
-    statusEl.innerHTML = '<span style="color:green">Ready - $'+amount.toFixed(2)+'</span>';
-    window._currentStripeLink = link.url;
-
-  } catch(e) {
-    statusEl.innerHTML = '<span style="color:red">'+e.message+'</span>';
+  if(section) section.style.display = '';
+  if(statusEl){ statusEl.textContent = 'Creating…'; statusEl.style.color = ''; }
+  if(urlInput) urlInput.value = '';
+  if(copyBtn) copyBtn.disabled = true;
+  const cents = Math.round(amount * 100);
+  const draft = {
+    id: editingInvId || '',
+    client: document.getElementById('inv_client').value || 'Customer',
+    num: document.getElementById('inv_num').value || '',
+    amount: amount
+  };
+  const existing = editingInvId ? invoices.find(function(x){ return x && x.id === editingInvId; }) : null;
+  if(existing && Math.round((Number(existing.amount) || 0) * 100) === cents){
+    draft.payUrl = existing.payUrl;
+    draft.payAmountCents = existing.payAmountCents;
+  }
+  const url = await ensureInvoicePayLink(draft);
+  if(url && urlInput){
+    urlInput.value = url;
+    if(copyBtn) copyBtn.disabled = false;
+    if(statusEl){ statusEl.textContent = 'Ready — ' + invoiceMoneyPlain(amount); statusEl.style.color = '#15803d'; }
+  } else if(statusEl){
+    statusEl.textContent = window._stripeLinkError || 'Could not create the link.';
+    statusEl.style.color = '#b91c1c';
   }
 }
 
 function copyStripeLink(){
   const url = document.getElementById('stripeLinkUrl').value;
   if(!url) return;
-  navigator.clipboard.writeText(url).then(()=>{
+  navigator.clipboard.writeText(url).then(function(){
     const btn = document.getElementById('stripeCopyBtn');
     const orig = btn.textContent;
     btn.textContent = 'Copied!';
-    setTimeout(()=>{ btn.textContent = orig; }, 2000);
+    setTimeout(function(){ btn.textContent = orig; }, 2000);
   });
 }
 
+function invoicePhoneChoices(inv){
+  const out = [];
+  const seen = {};
+  function add(label, phone){
+    const raw = String(phone || '').trim();
+    const key = raw.replace(/\D/g, '');
+    if(key.length < 10 || seen[key]) return;
+    seen[key] = true;
+    out.push({label: label || 'Saved number', phone: raw});
+  }
+  if(inv && inv.cell) add('Last texted', inv.cell);
+  const linked = inv && inv.jobId && (typeof jobs !== 'undefined' ? jobs : []).find(function(j){ return j && j.id === inv.jobId; });
+  if(linked && linked.phone) add(linked.contact || linked.site || 'Linked job', linked.phone);
+  const client = String((inv && inv.client) || '').trim().toLowerCase();
+  if(client.length >= 3 && typeof jobs !== 'undefined'){
+    jobs.forEach(function(j){
+      if(!j || !j.phone) return;
+      const site = String(j.site || '').trim().toLowerCase();
+      const contact = String(j.contact || '').trim().toLowerCase();
+      const exact = site === client || contact === client;
+      const loose = site.length >= 3 && (site.indexOf(client) >= 0 || client.indexOf(site) >= 0);
+      if(exact || loose) add((j.contact ? j.contact + ' · ' : '') + (j.site || 'Job'), j.phone);
+    });
+  }
+  return out;
+}
+
+async function openTextInvoice(invId){
+  const inv = invoices.find(function(x){ return x && x.id === invId; });
+  if(!inv){ alert('Invoice not found.'); return; }
+  window._textInvId = inv.id;
+  const status = document.getElementById('textInvStatus');
+  const preview = document.getElementById('textInvPreview');
+  const phoneInput = document.getElementById('textInvPhone');
+  if(preview) preview.value = '';
+  if(phoneInput) phoneInput.value = inv.cell || '';
+  if(status) status.textContent = stripeRestrictedKey() ? 'Creating the online pay link…' : '';
+  openModal('textInvoiceModal');
+  await ensureInvoicePayLink(inv);
+  const choices = invoicePhoneChoices(inv);
+  window._textInvChoices = choices;
+  const sel = document.getElementById('textInvPick');
+  if(sel){
+    sel.innerHTML = '<option value="">Choose a saved number…</option>' + choices.map(function(c, i){
+      return '<option value="' + i + '">' + esc(c.label) + ' · ' + esc(c.phone) + '</option>';
+    }).join('');
+  }
+  if(phoneInput && !phoneInput.value && choices[0]) phoneInput.value = choices[0].phone;
+  if(sel && phoneInput && phoneInput.value){
+    const want = phoneInput.value.replace(/\D/g, '');
+    const idx = choices.findIndex(function(c){ return c.phone.replace(/\D/g, '') === want; });
+    if(idx >= 0) sel.value = String(idx);
+  }
+  updateTextInvoicePreview();
+}
+
+function pickTextInvoicePhone(){
+  const sel = document.getElementById('textInvPick');
+  const choices = window._textInvChoices || [];
+  const c = choices[Number(sel && sel.value)];
+  if(c) document.getElementById('textInvPhone').value = c.phone;
+  updateTextInvoicePreview();
+}
+
+function updateTextInvoicePreview(){
+  const inv = invoices.find(function(x){ return x && x.id === window._textInvId; });
+  const preview = document.getElementById('textInvPreview');
+  const hrefEl = document.getElementById('textInvHref');
+  const status = document.getElementById('textInvStatus');
+  if(!inv || !preview) return;
+  const phone = (document.getElementById('textInvPhone') || {}).value || '';
+  const packed = fitInvoiceMessage(inv, phone);
+  preview.value = packed.body;
+  if(hrefEl){
+    hrefEl.textContent = packed.href
+      ? packed.href
+      : 'Enter a cell number. Open Messages uses an sms: link and does not use a paid texting service.';
+  }
+  if(!status) return;
+  const bits = [];
+  if(invoicePayUrlForOutput(inv)) bits.push('Online pay link included.');
+  else if(window._stripeLinkError) bits.push('Online pay link was not created: ' + window._stripeLinkError);
+  else bits.push('No Stripe key on this device, so there is no online pay link.');
+  if(loadBankSettings().ready) bits.push('Bank transfer details included.');
+  else bits.push('No bank details on this device.');
+  if(packed.view) bits.push('Customer invoice link included.');
+  else if(packed.droppedView) bits.push('Invoice link left out so the text fits. Amount, due date, and how to pay stay in the message.');
+  status.textContent = bits.join(' ');
+}
+
+function sendInvoiceText(){
+  const inv = invoices.find(function(x){ return x && x.id === window._textInvId; });
+  if(!inv){ alert('Invoice not found.'); return; }
+  const phone = document.getElementById('textInvPhone').value.trim();
+  if(phone.replace(/\D/g, '').length < 10){ alert('Enter a cell number with the area code.'); return; }
+  const packed = fitInvoiceMessage(inv, phone);
+  if(!(typeof isViewOnly === 'function' && isViewOnly())){
+    persistInvoiceFields(inv.id, {cell: phone});
+    inv.cell = phone;
+  }
+  const a = document.createElement('a');
+  a.href = packed.href;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 
 function checkInjectorPMTrigger(){
   const jt = (document.getElementById('nj_type')||{}).value||'';
@@ -8107,6 +8731,7 @@ async function handleManualUpload(files){
 }
 
 document.addEventListener('DOMContentLoaded',()=>{
+  if(typeof showPublicInvoiceFromLocation==='function' && showPublicInvoiceFromLocation()) return;
   if(typeof installDraftAutosave==='function') installDraftAutosave();
   if(typeof dropLegacyPinCache==='function') dropLegacyPinCache();
   if(typeof renderPinStaffOptions==='function') renderPinStaffOptions();
@@ -8117,6 +8742,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     const c=document.getElementById('g_id_signin');
     if(c && !c.querySelector('iframe')) showGoogleFallback();
   }, 4000);
+});
+window.addEventListener('hashchange', function(){
+  if(typeof showPublicInvoiceFromLocation==='function' && String(location.hash||'').indexOf('inv=')>=0) showPublicInvoiceFromLocation();
 });
 </script>
 
