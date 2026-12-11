@@ -131,4 +131,34 @@ if (hrefAndroid !== 'sms:+17545550142?body=Hello%20there') fail('android sms lin
 if (hrefIos !== 'sms:+17545550142&body=Hello%20there') fail('iphone sms link: ' + hrefIos);
 if (api.invoiceSmsHref('+1 754 555 0142', 'Hi', false) !== 'sms:+17545550142?body=Hi') fail('sms keeps the country code');
 
+function extractFn(html, name) {
+  const start = html.indexOf('function ' + name + '(');
+  if (start < 0) fail(name + ' missing');
+  let i = html.indexOf('{', start);
+  let depth = 0;
+  for (; i < html.length; i++) {
+    if (html[i] === '{') depth++;
+    else if (html[i] === '}') {
+      depth--;
+      if (depth === 0) return html.slice(start, i + 1);
+    }
+  }
+  fail('unclosed ' + name);
+}
+
+const payBodies = files.map(function (file) {
+  return ['invoicePayUrlForOutput', 'stripeRestrictedKey'].map(function (name) {
+    return extractFn(file.html, name);
+  }).join('\n');
+});
+if (payBodies[0] !== payBodies[1]) fail('pay-link reuse helpers differ between the two app files');
+const bankWriter = extractFn(files[0].html, 'writeBankSettings');
+if (bankWriter !== extractFn(files[1].html, 'writeBankSettings')) fail('shared bank writer differs between the two app files');
+if (/stripe|amt_stripe_key/i.test(bankWriter)) fail('shared bank writer mentions the Stripe key');
+const reuse = new Function(blocks[0] + '\n' + payBodies[0] + '\nreturn { invoicePayUrlForOutput };')();
+const stored = { amount: 10, payUrl: 'https://buy.stripe.com/test_placeholder', payAmountCents: 1000 };
+if (reuse.invoicePayUrlForOutput(stored) !== stored.payUrl) fail('a saved pay link is reused without a Stripe key');
+stored.payAmountCents = 1;
+if (reuse.invoicePayUrlForOutput(stored) !== '') fail('a pay link for a different amount is hidden');
+
 console.log('OK invoice payment checks');

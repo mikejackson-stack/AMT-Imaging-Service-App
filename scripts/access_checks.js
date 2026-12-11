@@ -116,6 +116,10 @@ const rulesPath = path.join(ROOT, 'firestore.rules');
 const rules = fs.readFileSync(rulesPath, 'utf8');
 const generated = renderRules(cfg);
 assert(rules === generated, 'firestore.rules matches scripts/staff-roster.js');
+assert(rules.includes('function isAdmin()'), 'rules define an admin');
+assert(rules.includes("docId != 'bankSettings'"), 'ordinary company writes do not cover bank settings');
+assert(/match \/companies\/amt\/data\/bankSettings \{\n      allow read: if isReader\(\);\n      allow write: if isAdmin\(\);/.test(rules), 'only the admin can write shared bank settings');
+assert(!/bankSettings[\s\S]{0,180}stripe/i.test(rules), 'bank settings rules do not mention a Stripe key');
 assert(rules.includes('request.auth.token.email.lower()'), 'rules lowercase the email');
 assert(rules.includes('email_verified == true'), 'rules require a verified email');
 assert(/allow read, write: if false;/.test(rules), 'rules default deny');
@@ -143,7 +147,7 @@ const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
 assert(/User-agent:\s*\*/.test(robots) && /Disallow:\s*\//.test(robots), 'robots.txt disallows all crawlers');
 
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v74'/.test(sw), 'sw.js cache name is amt-v74');
+assert(/const CACHE = 'amt-v75'/.test(sw), 'sw.js cache name is amt-v75');
 assert(sw.includes('access-config.js'), 'service worker caches access-config.js');
 
 const appFiles = ['index.html', 'AMT-Imaging-App-standalone.html'].map(name => path.join(ROOT, name));
