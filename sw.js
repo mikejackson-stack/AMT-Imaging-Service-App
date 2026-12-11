@@ -39,7 +39,8 @@
 // Bumped from amt-v72 -> amt-v73 so the login page is no longer the inlined catalogs,
 // the base64 logo, or the eagerly loaded PDF library.
 // Bumped from amt-v73 -> amt-v74 so phones pick up invoice texting and payment options.
-const CACHE = 'amt-v74';
+// Bumped from amt-v74 -> amt-v75 so phones pick up shared bank deposit details.
+const CACHE = 'amt-v75';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',

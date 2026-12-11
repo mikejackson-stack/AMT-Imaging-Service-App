@@ -1700,19 +1700,19 @@ textarea.form-control{min-height:88px;resize:vertical;padding-top:11px}
     <div class="modal-header"><h3>💳 Payment Settings</h3><button class="modal-close" onclick="closeModal('stripeSettingsModal')">✕</button></div>
     <div class="modal-body">
       <div class="alert alert-info" style="font-size:.8rem;margin-bottom:12px">
-        Online payments use a Stripe restricted key stored only in this browser. Customers can pay by card or ACH when a key is saved. With no key, invoices still send. In the Stripe Dashboard, turn on ACH Direct Debit and set the payout bank to the Bluevine account so those deposits land there.
+        The Stripe restricted key stays on this browser only. It is not shared. Payment links created here are saved on the invoice, so every signed-in user can include that same link. With no key, invoices still send. In the Stripe Dashboard, turn on ACH Direct Debit and set the payout bank to the Bluevine account so those deposits land there.
       </div>
       <div class="form-group">
         <label class="form-label">Stripe Restricted API Key</label>
         <input class="form-control" id="stripeKeyInput" type="password" autocomplete="off" placeholder="rk_live_... or rk_test_..." style="font-family:monospace;font-size:.82rem">
-        <div style="font-size:.73rem;color:var(--text2);margin-top:4px">Restricted key only, with Payment Links, Prices, and Products write. Leave blank to turn online pay links off on this browser. <a href="https://dashboard.stripe.com/apikeys" target="_blank" style="color:var(--blue2)">dashboard.stripe.com/apikeys</a></div>
+        <div style="font-size:.73rem;color:var(--text2);margin-top:4px">Restricted key only, with Payment Links, Prices, and Products write. It stays on this browser and is never written to the shared record. Leave blank to stop creating new links on this browser. <a href="https://dashboard.stripe.com/apikeys" target="_blank" style="color:var(--blue2)">dashboard.stripe.com/apikeys</a></div>
       </div>
       <div class="form-group">
         <label class="form-label">Default Payment Description</label>
         <input class="form-control" id="stripeDescInput" placeholder="AMT Imaging Solutions — Field Service" style="font-size:.85rem">
       </div>
       <div style="font-weight:800;font-size:.92rem;margin:14px 0 6px;color:var(--navy)">Direct bank transfer — Bluevine</div>
-      <p style="font-size:.75rem;color:var(--text2);margin-bottom:10px">Printed on the invoice under Payment options. Stored only in this browser, the same way the Stripe key is. After you save, this screen shows the last 4 digits only.</p>
+      <p style="font-size:.75rem;color:var(--text2);margin-bottom:10px">Saved once here and shared with every signed-in user. Printed on invoices, texts, and emails. After you save, this screen shows the last 4 digits only.</p>
       <div class="form-group">
         <label class="form-label">Bank name</label>
         <input class="form-control" id="bankNameInput" autocomplete="off" placeholder="Bluevine" style="font-size:.85rem">
@@ -3527,6 +3527,25 @@ function initCloudSync(){
     }, err=>console.warn('[AMT Cloud] listen failed for', key, err && (err.code || err)));
     _cloudUnsubscribers.push(unsub);
   });
+  listenBankSettings();
+}
+function listenBankSettings(){
+  if(typeof isPinSession === 'function' && isPinSession()) return;
+  if(!currentUser || (currentUser.role !== 'writer' && currentUser.role !== 'reader')) return;
+  if(!fbReady || !fbDb || !fbAuth || !fbAuth.currentUser) return;
+  const ref = fbDb.collection('companies').doc('amt').collection('data').doc('bankSettings');
+  const unsub = ref.onSnapshot(function(snap){
+    if(!snap || !snap.exists){
+      if(typeof isAdminOwner === 'function' && isAdminOwner() && typeof isWriterSession === 'function' && isWriterSession()) syncBankSettingsForAdmin();
+      return;
+    }
+    const data = snap.data() || {};
+    if(data.routing == null && data.account == null) return;
+    cacheBankSettings(data);
+  }, function(err){
+    console.warn('[AMT Cloud] bank settings listen failed', err && (err.code || err));
+  });
+  _cloudUnsubscribers.push(unsub);
 }
 try { amtHydrateUserLists(); } catch(e) {}
 // Note: the actual onAuthStateChanged registration that calls initCloudSync() lives at the
@@ -3828,7 +3847,7 @@ function openInvoiceModal(id){
   refreshStripeUI();
   const savedInv = id ? invoices.find(x=>x.id===id) : null;
   const formCents = Math.round((parseFloat(document.getElementById('inv_amount').value)||0)*100);
-  if(savedInv && isStripePayUrl(savedInv.payUrl) && stripeRestrictedKey() && Number(savedInv.payAmountCents)===formCents && formCents>0){
+  if(savedInv && isStripePayUrl(savedInv.payUrl) && Number(savedInv.payAmountCents)===formCents && formCents>0){
     document.getElementById('stripePaySection').style.display='';
     document.getElementById('stripeLinkUrl').value=savedInv.payUrl;
     document.getElementById('stripeLinkStatus').textContent='Saved for this amount';
@@ -7371,12 +7390,102 @@ function putLocalSetting(key, value){
   } catch(e){}
 }
 
+function normalizeBankRecord(data){
+  const src = data && typeof data === 'object' ? data : {};
+  const bank = {
+    name: String(src.name || '').trim().slice(0, 40),
+    accountName: String(src.accountName || '').trim().slice(0, 80),
+    routing: String(src.routing || '').replace(/\D/g, '').slice(0, 9),
+    account: String(src.account || '').replace(/\D/g, '').slice(0, 17),
+    wire: String(src.wire || '').replace(/\D/g, '').slice(0, 9)
+  };
+  if(bank.wire && bank.wire === bank.routing) bank.wire = '';
+  bank.ready = !!(bank.routing && bank.account);
+  return bank;
+}
+
+function cacheBankSettings(bank){
+  const b = normalizeBankRecord(bank);
+  putLocalSetting(AMT_BANK_LS.name, b.name);
+  putLocalSetting(AMT_BANK_LS.accountName, b.accountName);
+  putLocalSetting(AMT_BANK_LS.routing, b.routing);
+  putLocalSetting(AMT_BANK_LS.account, b.account);
+  putLocalSetting(AMT_BANK_LS.wire, b.wire);
+  return b;
+}
+
+function bankSettingsRef(){
+  if(!fbReady || !fbDb) return null;
+  return fbDb.collection('companies').doc('amt').collection('data').doc('bankSettings');
+}
+
+async function fetchBankSettingsDoc(){
+  if(typeof isPinSession === 'function' && isPinSession()) return null;
+  if(!fbAuth || !fbAuth.currentUser) return null;
+  const ref = bankSettingsRef();
+  if(!ref) return null;
+  try {
+    const snap = await ref.get();
+    if(!snap || !snap.exists) return null;
+    const data = snap.data() || {};
+    if(data.routing == null && data.account == null) return null;
+    return normalizeBankRecord(data);
+  } catch(e){
+    console.warn('[AMT bank] read failed', e && (e.code || e));
+    return null;
+  }
+}
+
+async function writeBankSettings(bank){
+  if(!(typeof isAdminOwner === 'function' && isAdminOwner() && typeof isWriterSession === 'function' && isWriterSession())) return false;
+  if(typeof isPinSession === 'function' && isPinSession()) return false;
+  if(!fbAuth || !fbAuth.currentUser || fbAuth.currentUser.emailVerified !== true) return false;
+  const email = String(fbAuth.currentUser.email || '').toLowerCase().trim();
+  if(typeof accessRole === 'function' && accessRole(email) !== 'writer') return false;
+  const ref = bankSettingsRef();
+  if(!ref) return false;
+  const b = normalizeBankRecord(bank);
+  try {
+    await ref.set({
+      name: b.name,
+      accountName: b.accountName,
+      routing: b.routing,
+      account: b.account,
+      wire: b.wire,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedBy: email
+    });
+    return true;
+  } catch(e){
+    console.warn('[AMT bank] save failed', e && (e.code || e));
+    return false;
+  }
+}
+
+async function syncBankSettingsForAdmin(){
+  if(window._bankMigrating) return;
+  if(!(typeof isAdminOwner === 'function' && isAdminOwner() && typeof isWriterSession === 'function' && isWriterSession())) return;
+  window._bankMigrating = true;
+  try {
+    const local = loadBankSettings();
+    const remote = await fetchBankSettingsDoc();
+    if(remote && remote.ready){
+      cacheBankSettings(remote);
+      return;
+    }
+    if(local.ready) await writeBankSettings(local);
+  } finally {
+    window._bankMigrating = false;
+  }
+}
+
+
 function invoicePayUrlForOutput(inv){
-  if(!inv || !stripeRestrictedKey()) return '';
+  if(!inv) return '';
   const cents = Math.round((Number(inv.amount) || 0) * 100);
   if(cents <= 0) return '';
   if(isStripePayUrl(inv.payUrl) && Number(inv.payAmountCents) === cents) return inv.payUrl;
-  if(isStripePayUrl(window._currentStripeLink) && Number(window._currentStripeAmountCents) === cents) return window._currentStripeLink;
+  if(stripeRestrictedKey() && isStripePayUrl(window._currentStripeLink) && Number(window._currentStripeAmountCents) === cents) return window._currentStripeLink;
   return '';
 }
 
@@ -8015,8 +8124,6 @@ async function createStripePaymentLink(key, inv){
 async function ensureInvoicePayLink(inv){
   window._stripeLinkError = '';
   if(!inv) return '';
-  const key = stripeRestrictedKey();
-  if(!key) return '';
   const cents = Math.round((Number(inv.amount) || 0) * 100);
   if(cents <= 0){
     window._stripeLinkError = 'Enter an invoice amount first.';
@@ -8026,6 +8133,11 @@ async function ensureInvoicePayLink(inv){
     window._currentStripeLink = inv.payUrl;
     window._currentStripeAmountCents = cents;
     return inv.payUrl;
+  }
+  const key = stripeRestrictedKey();
+  if(!key){
+    if(isStripePayUrl(inv.payUrl)) window._stripeLinkError = 'The saved pay link is for a different amount. An admin with the Stripe key can create a new one.';
+    return '';
   }
   try {
     const url = await createStripePaymentLink(key, inv);
@@ -8046,8 +8158,9 @@ async function ensureInvoicePayLink(inv){
   }
 }
 
-function openStripeSettings(){
+async function openStripeSettings(){
   if(!isAdminOwner()){ alert('Payment settings are owner-only.'); return; }
+  await syncBankSettingsForAdmin();
   const keyEl = document.getElementById('stripeKeyInput');
   const descEl = document.getElementById('stripeDescInput');
   if(keyEl) keyEl.value = stripeRestrictedKey();
@@ -8064,7 +8177,7 @@ function openStripeSettings(){
   openModal('stripeSettingsModal');
 }
 
-function saveStripeSettings(){
+async function saveStripeSettings(){
   if(!isAdminOwner()){ alert('Payment settings are owner-only.'); return; }
   const key = document.getElementById('stripeKeyInput').value.trim();
   const desc = document.getElementById('stripeDescInput').value.trim();
@@ -8081,13 +8194,22 @@ function saveStripeSettings(){
   if(key) localStorage.setItem('amt_stripe_key', key);
   else localStorage.removeItem('amt_stripe_key');
   localStorage.setItem('amt_stripe_desc', desc || 'AMT Imaging Solutions - Field Service');
-  putLocalSetting(AMT_BANK_LS.name, name);
-  putLocalSetting(AMT_BANK_LS.accountName, accountName);
-  putLocalSetting(AMT_BANK_LS.routing, routing);
-  putLocalSetting(AMT_BANK_LS.account, account);
-  putLocalSetting(AMT_BANK_LS.wire, wire && wire !== routing ? wire : '');
+  cacheBankSettings({
+    name: name,
+    accountName: accountName,
+    routing: routing,
+    account: account,
+    wire: wire && wire !== routing ? wire : ''
+  });
+  const shared = await writeBankSettings(loadBankSettings());
   closeModal('stripeSettingsModal');
   refreshStripeUI();
+  if(!shared){
+    const signedIn = fbAuth && fbAuth.currentUser;
+    alert(signedIn
+      ? 'Bank details are saved on this browser, but the shared record was not updated. Publish the latest Firestore rules, then open Payment Settings and save again.'
+      : 'Bank details are saved on this browser. Sign in with Google as Michael on the hosted app and open Payment Settings again to share them.');
+  }
 }
 
 function refreshStripeUI(){
@@ -8249,9 +8371,10 @@ function updateTextInvoicePreview(){
   const bits = [];
   if(invoicePayUrlForOutput(inv)) bits.push('Online pay link included.');
   else if(window._stripeLinkError) bits.push('Online pay link was not created: ' + window._stripeLinkError);
-  else bits.push('No Stripe key on this device, so there is no online pay link.');
+  else if(stripeRestrictedKey()) bits.push('No online pay link for this amount yet.');
+  else bits.push('No online pay link on this invoice yet. An admin with the Stripe key adds it by emailing, texting, or saving the PDF.');
   if(loadBankSettings().ready) bits.push('Bank transfer details included.');
-  else bits.push('No bank details on this device.');
+  else bits.push('No shared bank details yet.');
   if(packed.view) bits.push('Customer invoice link included.');
   else if(packed.droppedView) bits.push('Invoice link left out so the text fits. Amount, due date, and how to pay stay in the message.');
   status.textContent = bits.join(' ');

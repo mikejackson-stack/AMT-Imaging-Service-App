@@ -15,7 +15,7 @@ Go to [console.firebase.google.com](https://console.firebase.google.com) and ope
 3. Open `firestore.rules` from this repo, select all of it, and paste it over the rules in the editor.
 4. Click **Publish**.
 
-The published rules deny everyone by default. A read requires a signed-in, email-verified user on the writer or reader list. A write requires a writer. PIN hashes live in `pinHashes` and only writers can read or write that collection.
+The published rules deny everyone by default. A read requires a signed-in, email-verified user on the writer or reader list. A write to company data requires a writer, except `companies/amt/data/bankSettings`. That document is the shared Bluevine deposit details. Writers and readers may read it. Only Michael's signed-in emails may write it. PIN hashes live in `pinHashes` and only writers can read or write that collection.
 
 ## 3. Turn on email-link sign-in
 
