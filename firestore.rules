@@ -3,6 +3,8 @@ rules_version = '2';
 // WRITERS may read and write company data except bankSettings.
 // READERS may read. Everyone else is denied.
 // bankSettings holds shared deposit details. Writers and readers may read it. Only the admin may write it.
+// publicInvoices/{id} is a customer invoice snapshot. Anyone may get one id. Nobody may list them.
+// Writers may create, update, and delete a snapshot that matches the field allowlist.
 // READERS: (none).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -41,6 +43,30 @@ service cloud.firestore {
     }
     match /pinHashes/{staffId} {
       allow read, write: if isWriter();
+    }
+    function publicInvoiceOk() {
+      return request.resource.data.keys().hasOnly(['v', 'n', 'c', 'a', 'due', 's', 'p', 'b'])
+        && request.resource.data.v == 1
+        && request.resource.data.n is string
+        && request.resource.data.n.size() <= 40
+        && request.resource.data.c is string
+        && request.resource.data.c.size() <= 80
+        && request.resource.data.a is int
+        && request.resource.data.a >= 0
+        && request.resource.data.a <= 10000000000
+        && request.resource.data.due is string
+        && request.resource.data.due.size() <= 32
+        && request.resource.data.s is string
+        && request.resource.data.s.size() <= 180
+        && (!('p' in request.resource.data) || (request.resource.data.p is string && request.resource.data.p.size() <= 300 && request.resource.data.p.matches('https://([a-z0-9-]+\\.)*stripe\\.com/.+')))
+        && (!('b' in request.resource.data) || (request.resource.data.b is list && request.resource.data.b.size() >= 4 && request.resource.data.b.size() <= 5 && request.resource.data.b[0] is string && request.resource.data.b[0].size() <= 40 && request.resource.data.b[1] is string && request.resource.data.b[1].size() <= 80 && request.resource.data.b[2] is string && request.resource.data.b[2].size() <= 9 && request.resource.data.b[3] is string && request.resource.data.b[3].size() <= 17 && (request.resource.data.b.size() < 5 || (request.resource.data.b[4] is string && request.resource.data.b[4].size() <= 9))))
+        && request.resource.size() < 4000;
+    }
+    match /publicInvoices/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isWriter() && id.matches('^[0-9A-Za-z]{8,10}$') && publicInvoiceOk();
+      allow delete: if isWriter();
     }
     match /{document=**} {
       allow read, write: if false;

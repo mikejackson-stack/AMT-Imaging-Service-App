@@ -120,6 +120,12 @@ assert(rules.includes('function isAdmin()'), 'rules define an admin');
 assert(rules.includes("docId != 'bankSettings'"), 'ordinary company writes do not cover bank settings');
 assert(/match \/companies\/amt\/data\/bankSettings \{\n      allow read: if isReader\(\);\n      allow write: if isAdmin\(\);/.test(rules), 'only the admin can write shared bank settings');
 assert(!/bankSettings[\s\S]{0,180}stripe/i.test(rules), 'bank settings rules do not mention a Stripe key');
+assert(rules.includes('match /publicInvoices/{id}'), 'public invoice snapshots have their own rule');
+assert(rules.includes('allow get: if true;'), 'anyone may get one public invoice');
+assert(rules.includes('allow list: if false;'), 'public invoices cannot be listed');
+assert(rules.includes('allow delete: if isWriter();'), 'writers may delete a public invoice');
+assert(/allow create, update: if isWriter\(\)/.test(rules), 'only writers may create or update a public invoice');
+assert(rules.includes("keys().hasOnly(['v', 'n', 'c', 'a', 'due', 's', 'p', 'b'])"), 'public invoice fields are allowlisted');
 assert(rules.includes('request.auth.token.email.lower()'), 'rules lowercase the email');
 assert(rules.includes('email_verified == true'), 'rules require a verified email');
 assert(/allow read, write: if false;/.test(rules), 'rules default deny');
@@ -147,7 +153,7 @@ const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
 assert(/User-agent:\s*\*/.test(robots) && /Disallow:\s*\//.test(robots), 'robots.txt disallows all crawlers');
 
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v76'/.test(sw), 'sw.js cache name is amt-v76');
+assert(/const CACHE = 'amt-v77'/.test(sw), 'sw.js cache name is amt-v77');
 assert(sw.includes('access-config.js'), 'service worker caches access-config.js');
 
 const appFiles = ['index.html', 'AMT-Imaging-App-standalone.html'].map(name => path.join(ROOT, name));
