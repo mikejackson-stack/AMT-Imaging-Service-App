@@ -7240,7 +7240,19 @@ function invoicePaymentLines(payUrl, bank){
   return lines;
 }
 
-function buildInvoiceEmailBody(inv, filename, payUrl, bank, viewUrl){
+function invoiceAttachmentSentence(attachment){
+  if(!attachment || !attachment.workOrder) return '';
+  if(attachment.pm) return 'The attached PDF includes the work order and PM checklist for this visit.';
+  return 'The attached PDF includes the work order for this visit.';
+}
+
+function invoiceSmsAttachmentLine(attachment){
+  if(!attachment || !attachment.workOrder) return '';
+  if(attachment.pm) return 'Work order and PM checklist are included on the invoice.';
+  return 'Work order is included on the invoice.';
+}
+
+function buildInvoiceEmailBody(inv, filename, payUrl, bank, viewUrl, attachment){
   const lines = [
     'Dear ' + ((inv && inv.client) ? inv.client : 'Customer') + ',',
     '',
@@ -7251,6 +7263,11 @@ function buildInvoiceEmailBody(inv, filename, payUrl, bank, viewUrl){
     'Due date: ' + invoiceDateLabel(inv && inv.due),
     ''
   ];
+  const attached = invoiceAttachmentSentence(attachment);
+  if(attached){
+    lines.push(attached);
+    lines.push('');
+  }
   const pay = invoicePaymentLines(payUrl, bank);
   if(pay.length){
     lines.push('Payment options:');
@@ -7265,7 +7282,7 @@ function buildInvoiceEmailBody(inv, filename, payUrl, bank, viewUrl){
   return lines.join('\n');
 }
 
-function buildInvoiceSmsBody(inv, payUrl, bank, viewUrl){
+function buildInvoiceSmsBody(inv, payUrl, bank, viewUrl, attachment){
   const lines = [
     'AMT Imaging Solutions invoice ' + ((inv && inv.num) || ''),
     'Amount due: ' + invoiceMoneyPlain(inv && inv.amount),
@@ -7273,6 +7290,8 @@ function buildInvoiceSmsBody(inv, payUrl, bank, viewUrl){
   ];
   const desc = String((inv && inv.desc) || '').replace(/\s+/g, ' ').trim();
   if(desc) lines.push(desc.slice(0, 120));
+  const smsNote = invoiceSmsAttachmentLine(attachment);
+  if(smsNote) lines.push(smsNote);
   lines.push('');
   const pay = invoicePaymentLines(payUrl, bank);
   if(pay.length){
@@ -7289,7 +7308,7 @@ function buildInvoiceSmsBody(inv, payUrl, bank, viewUrl){
   return lines.join('\n');
 }
 
-function publicInvoicePayload(inv, payUrl, bank){
+function publicInvoicePayload(inv, payUrl, bank, workOrderText){
   const o = {
     v: 1,
     n: String((inv && inv.num) || '').slice(0, 40),
@@ -7298,6 +7317,8 @@ function publicInvoicePayload(inv, payUrl, bank){
     due: String((inv && inv.due) || '').slice(0, 32),
     s: String((inv && inv.desc) || '').replace(/\s+/g, ' ').trim().slice(0, 180)
   };
+  const packed = packWorkOrderText(workOrderText);
+  if(packed) o.w = packed;
   if(isStripePayUrl(payUrl)) o.p = String(payUrl);
   if(bank && bank.routing && bank.account){
     o.b = [
@@ -7359,7 +7380,8 @@ function publicInvoiceFromData(o){
     due: String(o.due || '').slice(0, 32),
     desc: String(o.s || '').slice(0, 180),
     payUrl: isStripePayUrl(o.p) ? String(o.p) : '',
-    bank: bank
+    bank: bank,
+    workOrder: unpackWorkOrderText(o.w)
   };
 }
 
@@ -7450,6 +7472,266 @@ function invoiceSmsIsIOS(){
   const plat = (typeof navigator !== 'undefined' && navigator.platform) || '';
   const touch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints) || 0;
   return /iPad|iPhone|iPod/.test(ua) || (plat === 'MacIntel' && touch > 1);
+}
+
+function invoiceClip(value, max){
+  const t = String(value == null ? '' : value).replace(/[\r\n\t]+/g, ' ').replace(/ +/g, ' ').trim();
+  const n = max || 160;
+  if(!t) return '';
+  if(t.length <= n) return t;
+  return t.slice(0, n - 1).trim() + '\u2026';
+}
+
+function invoiceEsc(s){
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function workOrderDate(iso){
+  const raw = String(iso == null ? '' : iso).trim();
+  if(!raw) return '';
+  const label = invoiceDateLabel(raw);
+  if(label === 'Net 30') return '';
+  return label;
+}
+
+function workOrderHours(value){
+  const raw = String(value == null ? '' : value).trim();
+  if(!raw || !/\d/.test(raw)) return '';
+  if(/hr/i.test(raw)) return invoiceClip(raw, 24);
+  return invoiceClip(raw + ' hrs', 24);
+}
+
+function pmTypeLabel(type){
+  const labels = {
+    ge_mri: 'GE MRI System PM',
+    ge_mr_exii: 'GE MR Excite II and Later',
+    siemens_mri: 'Siemens MRI System PM',
+    ge_ct: 'GE CT Quarterly PM',
+    siemens_ct: 'Siemens CT System PM',
+    stellant: 'Stellant CT Injector PM',
+    solaris: 'Spectris Solaris EP MRI Injector PM',
+    optivantage: 'OptiVantage DH CT Injector PM',
+    empowercta: 'Bracco EmpowerCTA+ CT Injector PM'
+  };
+  return labels[type] || invoiceClip(type, 60) || 'PM checklist';
+}
+
+function customerWorkOrder(job){
+  if(!job || typeof job !== 'object' || job.deleted) return null;
+  const system = [job.modality, job.model, job.field].map(function(part){ return invoiceClip(part, 40); }).filter(Boolean).join(' · ');
+  return {
+    site: invoiceClip(job.site, 80),
+    contact: invoiceClip(job.contact, 80),
+    phone: invoiceClip(job.phone, 32),
+    location: invoiceClip(job.location, 140),
+    modality: invoiceClip(job.modality, 40),
+    model: invoiceClip(job.model, 80),
+    serial: invoiceClip(job.serial, 40),
+    field: invoiceClip(job.field, 20),
+    system: invoiceClip(system, 140),
+    type: invoiceClip(job.type, 40),
+    status: invoiceClip(job.status, 40),
+    date: workOrderDate(job.date),
+    po: invoiceClip(job.po, 40),
+    hours: workOrderHours(job.hours),
+    tech: invoiceClip(job.createdBy, 80),
+    notes: invoiceClip(job.notes, 700),
+    parts: invoiceClip(job.parts, 400)
+  };
+}
+
+function findLinkedJob(inv, jobList){
+  if(!inv || !inv.jobId) return null;
+  const id = String(inv.jobId);
+  const job = (Array.isArray(jobList) ? jobList : []).find(function(j){ return j && !j.deleted && String(j.id) === id; });
+  return job || null;
+}
+
+function linkedPmRecords(inv, pmList){
+  if(!inv || !inv.jobId) return [];
+  const id = String(inv.jobId);
+  return (Array.isArray(pmList) ? pmList : []).filter(function(p){
+    return p && !p.deleted && String(p.jobId) === id;
+  });
+}
+
+function pmStateBucket(rec){
+  const state = rec && rec.state;
+  if(!state || typeof state !== 'object') return {};
+  if(rec.type && state[rec.type] && typeof state[rec.type] === 'object' && !Array.isArray(state[rec.type])) return state[rec.type];
+  return state;
+}
+
+function pmResultCounts(bucket){
+  const counts = {pass: 0, fail: 0, na: 0};
+  const src = bucket && typeof bucket === 'object' ? bucket : {};
+  Object.keys(src).forEach(function(k){
+    const v = src[k];
+    if(v === 'pass' || v === 'fail' || v === 'na') counts[v]++;
+  });
+  return counts;
+}
+
+function pmPublicSummary(rec){
+  if(!rec || typeof rec !== 'object' || rec.deleted) return null;
+  const counts = pmResultCounts(pmStateBucket(rec));
+  let title = pmTypeLabel(rec.type);
+  if(rec.type === 'ge_ct' && rec.gectQuarter) title += ' · ' + String(rec.gectQuarter).toUpperCase();
+  return {
+    title: title,
+    date: workOrderDate(rec.date),
+    counts: counts.pass + ' pass / ' + counts.fail + ' fail / ' + counts.na + ' n/a',
+    notes: invoiceClip(rec.notes, 180),
+    followup: invoiceClip(rec.followup, 180)
+  };
+}
+
+function publicAttachmentText(wo, summaries){
+  if(!wo) return '';
+  const lines = [];
+  function add(label, value){
+    const v = invoiceClip(value, 170);
+    if(v) lines.push(label + ': ' + v);
+  }
+  add('Site', wo.site);
+  add('Date', wo.date);
+  add('Type', wo.type);
+  add('Status', wo.status);
+  add('System', wo.system);
+  add('Serial', wo.serial);
+  add('Location', wo.location);
+  add('PO / WO', wo.po);
+  add('Hours', wo.hours);
+  add('Site contact', wo.contact);
+  add('Technician', wo.tech);
+  add('Work performed', wo.notes);
+  add('Parts', wo.parts);
+  (Array.isArray(summaries) ? summaries : []).slice(0, 3).forEach(function(pm){
+    if(!pm) return;
+    const bits = [pm.title || 'PM checklist', pm.date, pm.counts].filter(Boolean);
+    lines.push('PM: ' + invoiceClip(bits.join(' · '), 170));
+    if(pm.notes) lines.push('PM notes: ' + invoiceClip(pm.notes, 170));
+    if(pm.followup) lines.push('Follow-up: ' + invoiceClip(pm.followup, 170));
+  });
+  let packed = '';
+  for(let i = 0; i < lines.length && i < 24; i++){
+    const line = lines[i];
+    if(wo.phone && line.indexOf(wo.phone) >= 0) continue;
+    const next = packed ? packed + '\n' + line : line;
+    if(next.length > 1800) break;
+    packed = next;
+  }
+  return packed;
+}
+
+function packWorkOrderText(value){
+  const t = String(value == null ? '' : value).replace(/\r\n/g, '\n').trim();
+  if(!t) return '';
+  if(t.length <= 1800) return t;
+  return t.slice(0, 1799).trim() + '\u2026';
+}
+
+function unpackWorkOrderText(value){
+  if(typeof value !== 'string' || !value.trim()) return [];
+  return value.split('\n').map(function(line){ return invoiceClip(line, 200); }).filter(Boolean).slice(0, 24);
+}
+
+function publicWorkOrderHtml(lines){
+  const clean = Array.isArray(lines) ? lines.filter(function(line){ return typeof line === 'string' && line.trim(); }) : [];
+  if(!clean.length) return '';
+  let body = '';
+  let pmOpen = false;
+  clean.forEach(function(line){
+    if(/^PM:/.test(line) && !pmOpen){
+      body += '<div style="font-weight:800;color:#0a1628;margin:10px 0 6px">PM checklist</div>';
+      pmOpen = true;
+    }
+    body += '<div style="margin:4px 0;font-size:.92rem">' + invoiceEsc(line) + '</div>';
+  });
+  return '<div style="margin-top:18px;background:#f8f5ee;border:1.5px solid #c9a84c;border-radius:10px;padding:14px">'
+    + '<div style="font-weight:800;color:#0a1628;margin-bottom:8px">Work order</div>'
+    + body
+    + '</div>';
+}
+
+function pmRowResult(type, row, bucket){
+  if(!row) return '';
+  const prefix = String(type || '') + '_';
+  const key = row.stateKey || (row.kind === 'measure' ? prefix + 'meas_' + row.key : prefix + row.key);
+  const v = bucket ? bucket[key] : '';
+  if(row.kind === 'check'){
+    if(v === 'pass') return 'Pass';
+    if(v === 'fail') return 'Fail';
+    if(v === 'na') return 'N/A';
+    return '—';
+  }
+  if(v == null || String(v).trim() === '') return '';
+  if(row.map && row.map[v]) return row.map[v];
+  if(v === 'yes') return 'Yes';
+  if(v === 'no') return 'No';
+  const text = String(v).trim();
+  if(row.kind === 'measure' && row.unit) return text + ' ' + row.unit;
+  return text;
+}
+
+function pmRowExtra(row, bucket){
+  if(!row || !Array.isArray(row.extraKeys) || !bucket) return '';
+  return row.extraKeys.map(function(k){
+    const v = bucket[k.key];
+    if(v == null || String(v).trim() === '') return '';
+    return (k.label ? k.label + ' ' : '') + String(v).trim();
+  }).filter(Boolean).join(' · ');
+}
+
+function pmReportFromRows(rec, rows){
+  if(!rec || typeof rec !== 'object' || rec.deleted) return null;
+  const bucket = pmStateBucket(rec);
+  const counts = pmResultCounts(bucket);
+  let title = pmTypeLabel(rec.type);
+  if(rec.type === 'ge_ct' && rec.gectQuarter) title += ' · ' + String(rec.gectQuarter).toUpperCase();
+  const items = [];
+  let pending = '';
+  let current = '';
+  (Array.isArray(rows) ? rows : []).forEach(function(row){
+    if(!row) return;
+    if(row.kind === 'section'){
+      pending = row.label || '';
+      return;
+    }
+    if(row.section && row.section !== current){
+      pending = row.section;
+      current = row.section;
+    }
+    const extra = pmRowExtra(row, bucket);
+    let result = pmRowResult(rec.type, row, bucket);
+    const always = row.kind === 'check' || row.kind === 'measure' || row.kind === 'text';
+    if(!always && !result && !extra) return;
+    if(!result) result = '—';
+    if(pending){
+      items.push({kind: 'section', label: invoiceClip(pending, 140)});
+      pending = '';
+    }
+    items.push({
+      kind: row.kind || 'check',
+      label: invoiceClip(row.label || '', 240),
+      result: invoiceClip(result, 80),
+      extra: invoiceClip(extra, 180)
+    });
+  });
+  return {
+    title: title,
+    site: invoiceClip(rec.site, 80),
+    date: workOrderDate(rec.date),
+    model: invoiceClip(rec.model, 80),
+    wo: invoiceClip(rec.wo, 40),
+    tech: invoiceClip(rec.tech, 80),
+    pass: counts.pass,
+    fail: counts.fail,
+    na: counts.na,
+    items: items,
+    notes: invoiceClip(rec.notes, 800),
+    followup: invoiceClip(rec.followup, 400)
+  };
 }
 // </invoice-pay-pure>
 
@@ -7589,7 +7871,7 @@ function invoicePayUrlForOutput(inv){
 }
 
 function buildPublicInvoiceUrl(inv, payUrl, bank){
-  return encodePublicInvoice(publicInvoicePayload(inv, payUrl, bank));
+  return encodePublicInvoice(publicInvoicePayload(inv, payUrl, bank, publicAttachmentTextFor(inv)));
 }
 
 async function publishPublicInvoice(inv, payload){
@@ -7609,10 +7891,11 @@ async function publishPublicInvoice(inv, payload){
 async function prepareInvoiceViewUrl(inv){
   const payUrl = invoicePayUrlForOutput(inv);
   const bank = loadBankSettings();
-  const longUrl = buildPublicInvoiceUrl(inv, payUrl, bank);
+  const workOrderText = publicAttachmentTextFor(inv);
+  const longUrl = encodePublicInvoice(publicInvoicePayload(inv, payUrl, bank, workOrderText));
   if(!inv) return longUrl;
   try {
-    const id = await publishPublicInvoice(inv, publicInvoicePayload(inv, payUrl, bank));
+    const id = await publishPublicInvoice(inv, publicInvoicePayload(inv, payUrl, bank, workOrderText));
     return invoiceViewLink(true, id, longUrl);
   } catch(e){
     console.warn('[AMT invoice link]', e && (e.code || 'unavailable'));
@@ -7626,14 +7909,15 @@ function fitInvoiceMessage(inv, phone, viewOverride){
   const isiOS = invoiceSmsIsIOS();
   const usable = String(phone || '').replace(/\D/g, '').length >= 10;
   const dial = usable ? phone : '5555550100';
+  const attachment = invoiceAttachmentFlags(inv);
   let view = viewOverride || buildPublicInvoiceUrl(inv, payUrl, bank);
-  let body = buildInvoiceSmsBody(inv, payUrl, bank, view);
+  let body = buildInvoiceSmsBody(inv, payUrl, bank, view, attachment);
   let href = invoiceSmsHref(dial, body, isiOS);
   let dropped = false;
   if(href.length > 1800){
     dropped = true;
     view = '';
-    body = buildInvoiceSmsBody(inv, payUrl, bank, '');
+    body = buildInvoiceSmsBody(inv, payUrl, bank, '', attachment);
     href = invoiceSmsHref(dial, body, isiOS);
   }
   return {body: body, href: usable ? href : '', view: view, droppedView: dropped, payUrl: payUrl, bank: bank};
@@ -7642,11 +7926,12 @@ function fitInvoiceMessage(inv, phone, viewOverride){
 function fitInvoiceEmail(inv, filename, viewOverride){
   const payUrl = invoicePayUrlForOutput(inv);
   const bank = loadBankSettings();
+  const attachment = invoiceAttachmentFlags(inv);
   let view = viewOverride || (inv ? buildPublicInvoiceUrl(inv, payUrl, bank) : '');
-  let body = buildInvoiceEmailBody(inv, filename, payUrl, bank, view);
+  let body = buildInvoiceEmailBody(inv, filename, payUrl, bank, view, attachment);
   if(encodeURIComponent(body).length > 1700){
     view = '';
-    body = buildInvoiceEmailBody(inv, filename, payUrl, bank, '');
+    body = buildInvoiceEmailBody(inv, filename, payUrl, bank, '', attachment);
   }
   return {body: body, view: view, payUrl: payUrl, bank: bank};
 }
@@ -7724,6 +8009,7 @@ function renderPublicInvoiceHtml(inv){
     + '<div style="text-align:right"><div style="font-size:.72rem;color:#6b7280">AMOUNT DUE</div><div style="font-weight:800;font-size:1.25rem;color:#0a1628">' + esc(invoiceMoneyPlain(inv.amount)) + '</div></div>'
     + '</div>'
     + payHtml
+    + publicWorkOrderHtml(inv && inv.workOrder)
     + '<p style="margin-top:16px;font-size:.85rem;color:#374151">Thank you for your business.</p>'
     + '</div>'
     + '<div style="background:#0a1628;color:#fff;font-size:.72rem;text-align:center;padding:10px 12px">AMT Imaging Solutions LLC · 754-263-6089 · mike.jackson@amtimagingsolutions.com</div>'
@@ -7809,6 +8095,294 @@ function showPublicInvoiceFromLocation(){
   return true;
 }
 
+
+function exiiChecklistRows(catalog){
+  const d = catalog || (typeof PM_EXII !== 'undefined' ? PM_EXII : null);
+  if(!d) return [];
+  const rows = [];
+  const T = 'ge_mr_exii_';
+  function section(label){ rows.push({kind:'section', label: label}); }
+  const condMap = {};
+  (d.condition || []).forEach(function(c){ if(c && c.key) condMap[c.key] = c.title || c.key; });
+  section('Site and system');
+  (d.sysinfo || []).forEach(function(f){
+    rows.push({kind:'value', label: f.label, stateKey: T + f.key});
+  });
+  if(d.nEquip){
+    section('Test equipment');
+    for(let i = 1; i <= d.nEquip; i++){
+      rows.push({kind:'value', label: 'Equipment ' + i, stateKey: T + 'eq' + i + '_name'});
+      rows.push({kind:'value', label: 'Equipment ' + i + ' serial', stateKey: T + 'eq' + i + '_sn'});
+    }
+  }
+  function readings(title, list, zoom){
+    section(title);
+    (list || []).forEach(function(row){
+      const unit = row.unit ? ' (' + row.unit + ')' : '';
+      rows.push({kind:'value', label: row.label + unit, stateKey: T + row.id});
+      if(zoom) rows.push({kind:'value', label: row.label + ' zoom' + unit, stateKey: T + row.id + '_z'});
+      if(row.id === 'xgc' || row.id === 'ygc' || row.id === 'zgc'){
+        rows.push({kind:'value', label: row.label + ' CV', stateKey: T + row.id + '_cv'});
+        rows.push({kind:'value', label: row.label + ' zoom CV', stateKey: T + row.id + '_zcv'});
+      }
+    });
+  }
+  readings('Calibration', d.cal, true);
+  readings('Magnet', d.mag, false);
+  readings('Other readings', d.other, false);
+  section('Technologist interview');
+  rows.push({kind:'value', label: 'Technologist', stateKey: T + 'iv_name'});
+  for(let i = 1; i <= (d.interviewN || 0); i++){
+    rows.push({kind:'value', label: 'Issue ' + i, stateKey: T + 'iv' + i + '_issue'});
+    rows.push({kind:'value', label: 'Follow-up ' + i, stateKey: T + 'iv' + i + '_fu'});
+    rows.push({kind:'value', label: 'Resolved ' + i, stateKey: T + 'iv' + i + '_res'});
+  }
+  rows.push({kind:'value', label: 'Other reported problems', stateKey: T + 'iv_problems'});
+  (d.sections || []).forEach(function(sec){
+    (sec.groups || []).forEach(function(g){
+      section(g.title || sec.title || 'Checklist');
+      (g.tasks || []).forEach(function(task){
+        rows.push({
+          kind: 'check',
+          label: (task.no ? task.no + '  ' : '') + (task.text || ''),
+          stateKey: T + task.id,
+          extraKeys: [
+            {key: T + task.id + '_act', label: ''},
+            {key: T + task.id + '_cmt', label: ''}
+          ]
+        });
+      });
+    });
+  });
+  section('Sign-off');
+  rows.push({kind:'value', label: 'Engineer-reported problems', stateKey: T + 'so_eng'});
+  rows.push({kind:'value', label: 'System condition', stateKey: T + 'so_cond', map: condMap});
+  rows.push({kind:'value', label: 'Sign-off notes', stateKey: T + 'so_notes'});
+  return rows;
+}
+
+function checklistRowsFor(type, quarter){
+  if(type === 'ge_mr_exii') return exiiChecklistRows();
+  const builders = {
+    ge_mri: typeof buildGEMRI === 'function' ? buildGEMRI : null,
+    siemens_mri: typeof buildSiemensMRI === 'function' ? buildSiemensMRI : null,
+    ge_ct: typeof buildGECT === 'function' ? buildGECT : null,
+    siemens_ct: typeof buildSiemensCT === 'function' ? buildSiemensCT : null,
+    stellant: typeof buildStellant === 'function' ? buildStellant : null,
+    solaris: typeof buildSolaris === 'function' ? buildSolaris : null,
+    optivantage: typeof buildOptiVantage === 'function' ? buildOptiVantage : null,
+    empowercta: typeof buildEmpowerCTA === 'function' ? buildEmpowerCTA : null
+  };
+  const fn = builders[type];
+  if(!fn) return [];
+  const rows = [];
+  let section = '';
+  const prev = {
+    rRow: rRow,
+    measureRow: measureRow,
+    textAreaRow: textAreaRow,
+    grpHd: grpHd,
+    tHead: tHead,
+    quarter: typeof activeGECTQuarter !== 'undefined' ? activeGECTQuarter : 'q1'
+  };
+  try {
+    if(type === 'ge_ct') activeGECTQuarter = quarter || prev.quarter || 'q1';
+    rRow = function(key, label){
+      rows.push({kind:'check', key:String(key), label:String(label || ''), section:section});
+      return '';
+    };
+    measureRow = function(t, key, label, unit){
+      rows.push({kind:'measure', key:String(key), label:String(label || ''), unit:String(unit || ''), section:section});
+      return '';
+    };
+    textAreaRow = function(t, key, label){
+      rows.push({kind:'text', key:String(key), label:String(label || 'Notes'), section:section});
+      return '';
+    };
+    grpHd = function(label){ section = String(label || ''); return ''; };
+    tHead = function(){ return ''; };
+    fn();
+  } catch(e){
+    console.warn('[AMT pm report]', e && (e.message || e));
+  } finally {
+    rRow = prev.rRow;
+    measureRow = prev.measureRow;
+    textAreaRow = prev.textAreaRow;
+    grpHd = prev.grpHd;
+    tHead = prev.tHead;
+    if(type === 'ge_ct') activeGECTQuarter = prev.quarter;
+  }
+  return rows;
+}
+
+function pdfPageHeight(doc){
+  return doc.internal.pageSize.getHeight();
+}
+
+function pdfFooter(doc, label){
+  const W = 210;
+  const pageH = pdfPageHeight(doc);
+  doc.setFillColor(10, 22, 40);
+  doc.rect(0, pageH - 10, W, 10, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.text(label, W / 2, pageH - 4, {align:'center'});
+}
+
+function pdfStartPage(doc, title, subtitle){
+  const W = 210;
+  const margin = 16;
+  doc.addPage();
+  doc.setFillColor(10, 22, 40);
+  doc.rect(0, 0, W, 16, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text(title, margin, 10.5);
+  if(subtitle){
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(subtitle, W - margin, 10.5, {align:'right'});
+  }
+  return 24;
+}
+
+function pdfWrite(doc, ctx, text, opts){
+  const o = opts || {};
+  const margin = 16;
+  const width = (o.width || (210 - margin * 2));
+  const wrapped = doc.splitTextToSize(String(text == null ? '' : text), width);
+  const leading = o.leading || 4.2;
+  const h = Math.max(wrapped.length, 1) * leading;
+  if(ctx.y + h > pdfPageHeight(doc) - 16){
+    pdfFooter(doc, ctx.footer);
+    ctx.y = pdfStartPage(doc, ctx.title, 'continued');
+  }
+  doc.setFont('helvetica', o.bold ? 'bold' : 'normal');
+  doc.setFontSize(o.size || 9);
+  const color = o.color || [26, 35, 50];
+  doc.setTextColor(color[0], color[1], color[2]);
+  doc.text(wrapped, o.x || margin, ctx.y);
+  ctx.y += h + (o.gap == null ? 1.1 : o.gap);
+}
+
+function pdfSignatures(doc, ctx){
+  if(ctx.y + 28 > pdfPageHeight(doc) - 16){
+    pdfFooter(doc, ctx.footer);
+    ctx.y = pdfStartPage(doc, ctx.title, 'continued');
+  }
+  const y = ctx.y + 14;
+  doc.setDrawColor(30, 41, 59);
+  doc.setLineWidth(0.3);
+  doc.line(16, y, 96, y);
+  doc.line(114, y, 194, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(55, 65, 81);
+  doc.text('Technician signature / date', 16, y + 5);
+  doc.text('Customer signature / date', 114, y + 5);
+  ctx.y = y + 12;
+}
+
+function pdfField(doc, ctx, label, value){
+  const shown = value ? String(value) : '—';
+  pdfWrite(doc, ctx, label + ':  ' + shown, {size: 9});
+}
+
+function drawWorkOrderPage(doc, wo){
+  if(!doc || !wo) return;
+  const ctx = {y: 0, title: 'WORK ORDER', footer: 'AMT Imaging Solutions LLC  |  Work order'};
+  ctx.y = pdfStartPage(doc, 'WORK ORDER', 'Service report');
+  pdfField(doc, ctx, 'Site', wo.site);
+  pdfField(doc, ctx, 'Contact', [wo.contact, wo.phone].filter(Boolean).join(' · '));
+  pdfField(doc, ctx, 'Location', wo.location);
+  pdfField(doc, ctx, 'Modality', wo.modality);
+  pdfField(doc, ctx, 'Model', wo.model);
+  pdfField(doc, ctx, 'Serial', wo.serial);
+  pdfField(doc, ctx, 'Field', wo.field);
+  pdfField(doc, ctx, 'Job type', wo.type);
+  pdfField(doc, ctx, 'Status', wo.status);
+  pdfField(doc, ctx, 'Date', wo.date);
+  pdfField(doc, ctx, 'PO / WO #', wo.po);
+  pdfField(doc, ctx, 'Hours', wo.hours);
+  pdfField(doc, ctx, 'Technician', wo.tech);
+  ctx.y += 2;
+  pdfWrite(doc, ctx, 'Work performed', {bold: true, size: 9, gap: 1});
+  pdfWrite(doc, ctx, wo.notes || '—', {size: 9});
+  ctx.y += 1;
+  pdfWrite(doc, ctx, 'Parts used', {bold: true, size: 9, gap: 1});
+  pdfWrite(doc, ctx, wo.parts || '—', {size: 9});
+  pdfSignatures(doc, ctx);
+  pdfFooter(doc, ctx.footer);
+}
+
+function drawPmReport(doc, report){
+  if(!doc || !report) return;
+  const ctx = {y: 0, title: 'PM CHECKLIST', footer: 'AMT Imaging Solutions LLC  |  PM checklist'};
+  ctx.y = pdfStartPage(doc, 'PM CHECKLIST', report.title || 'Service report');
+  pdfWrite(doc, ctx, report.title || 'PM checklist', {bold: true, size: 11, gap: 2});
+  pdfField(doc, ctx, 'Site', report.site);
+  pdfField(doc, ctx, 'Date', report.date);
+  pdfField(doc, ctx, 'Model', report.model);
+  pdfField(doc, ctx, 'Work order / PO', report.wo);
+  pdfField(doc, ctx, 'Technician', report.tech);
+  pdfWrite(doc, ctx, 'Pass: ' + report.pass + '    Fail: ' + report.fail + '    N/A: ' + report.na, {bold: true, size: 9, gap: 2});
+  (report.items || []).forEach(function(item){
+    if(item.kind === 'section'){
+      ctx.y += 1.5;
+      pdfWrite(doc, ctx, item.label, {bold: true, size: 9, color: [10, 22, 40], gap: 1.4});
+      return;
+    }
+    const result = item.result || '—';
+    const color = result === 'Fail' ? [153, 27, 27] : [26, 35, 50];
+    const extra = item.extra ? '  ·  ' + item.extra : '';
+    const marked = result !== '—' || extra;
+    pdfWrite(doc, ctx, (item.label || 'Item') + (marked ? '  —  ' + result + extra : ''), {size: 8, color: color, leading: 3.8, gap: 0.7});
+  });
+  ctx.y += 2;
+  pdfWrite(doc, ctx, 'PM notes', {bold: true, size: 9, gap: 1});
+  pdfWrite(doc, ctx, report.notes || '—', {size: 9});
+  pdfWrite(doc, ctx, 'Follow-up work order', {bold: true, size: 9, gap: 1});
+  pdfWrite(doc, ctx, report.followup || '—', {size: 9});
+  pdfSignatures(doc, ctx);
+  pdfFooter(doc, ctx.footer);
+}
+
+function pmQuarterFor(rec){
+  if(!rec) return '';
+  if(rec.gectQuarter) return rec.gectQuarter;
+  if(rec.type === 'ge_ct' && typeof inferGECTQuarter === 'function') return inferGECTQuarter(rec.state) || '';
+  return '';
+}
+
+function appendLinkedServicePdf(doc, inv){
+  if(!doc || !inv || !inv.jobId) return;
+  const job = findLinkedJob(inv, typeof jobs !== 'undefined' ? jobs : []);
+  if(!job) return;
+  const wo = customerWorkOrder(job);
+  if(!wo) return;
+  drawWorkOrderPage(doc, wo);
+  linkedPmRecords(inv, typeof pmChecklists !== 'undefined' ? pmChecklists : []).forEach(function(rec){
+    const quarter = pmQuarterFor(rec);
+    const reportRec = quarter && !rec.gectQuarter ? Object.assign({}, rec, {gectQuarter: quarter}) : rec;
+    drawPmReport(doc, pmReportFromRows(reportRec, checklistRowsFor(rec.type, quarter)));
+  });
+}
+
+function publicAttachmentTextFor(inv){
+  const job = findLinkedJob(inv, typeof jobs !== 'undefined' ? jobs : []);
+  if(!job) return '';
+  const summaries = linkedPmRecords(inv, typeof pmChecklists !== 'undefined' ? pmChecklists : []).map(pmPublicSummary).filter(Boolean);
+  return publicAttachmentText(customerWorkOrder(job), summaries);
+}
+
+function invoiceAttachmentFlags(inv){
+  const job = findLinkedJob(inv, typeof jobs !== 'undefined' ? jobs : []);
+  if(!job) return null;
+  const pms = linkedPmRecords(inv, typeof pmChecklists !== 'undefined' ? pmChecklists : []);
+  return {workOrder: true, pm: pms.length > 0};
+}
 
 async function buildInvoicePDF(invId){
   const inv = invId ? invoices.find(x=>x.id===invId) : null;
@@ -7941,6 +8515,7 @@ async function buildInvoicePDF(invId){
   doc.setTextColor(255,255,255); doc.setFontSize(7); doc.setFont('helvetica','normal');
   doc.text('AMT Imaging Solutions LLC  |  754-263-6089  |  mike.jackson@amtimagingsolutions.com  |  www.amtimagingsolutions.net  |  Veteran-Owned Business', W/2, pageH - 5, {align:'center'});
 
+  appendLinkedServicePdf(doc, inv);
   return doc;
 }
 
