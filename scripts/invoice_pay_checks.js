@@ -38,7 +38,7 @@ if (fs.existsSync(backup)) {
   if (/rk_(?:live|test)_[A-Za-z0-9]{10,}/.test(text)) fail('backup HTML still contains a Stripe key');
 }
 
-const api = new Function(blocks[0] + '\nreturn { maskLast4, resolveBankSecret, invoiceMoneyPlain, invoiceDateLabel, isStripePayUrl, invoicePaymentLines, buildInvoiceEmailBody, buildInvoiceSmsBody, publicInvoicePayload, encodePublicInvoice, decodePublicInvoice, invoiceSmsHref, invoiceSmsIsIOS, publicInvoiceIdOk, newPublicInvoiceId, shortPublicInvoiceUrl, invoiceViewLink, publicInvoiceFromData, customerWorkOrder, findLinkedJob, linkedPmRecords, publicAttachmentText, pmPublicSummary, pmReportFromRows, publicWorkOrderHtml, invoiceAttachmentSentence, invoiceSmsAttachmentLine, exiiChecklistRows: (typeof exiiChecklistRows === "function" ? exiiChecklistRows : null) };')();
+const api = new Function(blocks[0] + '\nreturn { maskLast4, resolveBankSecret, invoiceMoneyPlain, invoiceDateLabel, isStripePayUrl, invoicePaymentLines, buildInvoiceEmailBody, buildInvoiceSmsBody, publicInvoicePayload, encodePublicInvoice, decodePublicInvoice, invoiceSmsHref, invoiceSmsIsIOS, publicInvoiceIdOk, newPublicInvoiceId, shortPublicInvoiceUrl, invoiceViewLink, publicInvoiceFromData, customerWorkOrder, findLinkedJob, linkedPmRecords, publicAttachmentText, pmPublicSummary, pmReportFromRows, publicWorkOrderHtml, invoiceAttachmentSentence, invoiceSmsAttachmentLine, workOrderSheet, workOrderPlainNotes, workOrderCalloutText, workOrderLaborLine, exiiChecklistRows: (typeof exiiChecklistRows === "function" ? exiiChecklistRows : null) };')();
 
 const bank = {
   name: 'Bluevine',
@@ -302,7 +302,7 @@ reportFns.forEach(function (name) {
   const b = extractFn(files[1].html, name);
   if (!a || a !== b) fail(name + ' differs or is missing');
 });
-if (extractFn(files[0].html, 'buildInvoicePDF').indexOf('appendLinkedServicePdf(doc, inv)') < 0) fail('invoice PDF does not append the linked service report');
+if (extractFn(files[0].html, 'buildInvoicePDF').indexOf('appendLinkedServicePdf(doc, inv, woLogo)') < 0) fail('invoice PDF does not append the linked service report');
 ['fitInvoiceEmail', 'fitInvoiceMessage'].forEach(function (name) {
   const src = extractFn(files[0].html, name);
   if (src.indexOf('invoiceAttachmentFlags(inv)') < 0) fail(name + ' does not mention a linked work order');
@@ -317,6 +317,8 @@ function fakeDoc() {
     addPage: function () { ops.push('addPage'); },
     setFillColor: function () {},
     rect: function () {},
+    roundedRect: function () {},
+    addImage: function () {},
     setTextColor: function () {},
     setFont: function () {},
     setFontSize: function () {},
@@ -330,7 +332,7 @@ function fakeDoc() {
 function pdfText(doc) {
   return doc.ops.filter(function (op) { return op.indexOf('text:') === 0; }).join('\n');
 }
-const pdfSrc = ['pdfPageHeight', 'pdfFooter', 'pdfStartPage', 'pdfWrite', 'pdfSignatures', 'pdfField', 'drawWorkOrderPage', 'drawPmReport', 'appendLinkedServicePdf', 'checklistRowsFor', 'exiiChecklistRows', 'pmQuarterFor'].map(function (name) {
+const pdfSrc = 'const WO_FOOTER = ' + JSON.stringify('AMT Imaging Solutions LLC | 754-263-6089 | mike.jackson@amtimagingsolutions.com | www.amtimagingsolutions.net | Veteran-Owned Business (SDVOSB)') + ';\n' + ['pdfPageHeight', 'pdfFooter', 'pdfStartPage', 'pdfWrite', 'pdfSignatures', 'pdfField', 'woPaintCell', 'woSectionBar', 'drawWorkOrderPage', 'drawPmReport', 'appendLinkedServicePdf', 'workOrderSheetForJob', 'checklistRowsFor', 'exiiChecklistRows', 'pmQuarterFor'].map(function (name) {
   return extractFn(files[0].html, name);
 }).join('\n');
 function extractBalancedFn(html, name) {
@@ -413,21 +415,34 @@ if (missingDoc.ops.indexOf('addPage') >= 0) fail('invoice whose job is missing a
 const jobOnly = runPdf(linkedInv, [linkedJob], [pmOther]);
 const jobOnlyText = pdfText(jobOnly);
 if ((jobOnly.ops.filter(function (op) { return op === 'addPage'; }).length) !== 1) fail('linked job without a PM checklist should add one page, got ' + jobOnly.ops.filter(function (op) { return op === 'addPage'; }).length);
-if (jobOnlyText.indexOf('text:WORK ORDER') < 0) fail('work order page title');
-['Site:  Harbor Imaging', 'Contact:  Pat Ruiz · 754-555-0199', 'Location:  100 Bay St, Fort Lauderdale, FL', 'Modality:  GE MRI', 'Model:  Signa HDxt', 'Serial:  SN12345', 'Field:  1.5T', 'Job type:  PM', 'Status:  Completed', 'Date:  12/01/2026', 'PO / WO #:  WO-8841', 'Hours:  3.5 hrs', 'Technician:  Michael Jackson', 'Replaced cold head', 'Cold head P/N 12345', 'Technician signature / date', 'Customer signature / date'].forEach(function (bit) {
+if (jobOnlyText.indexOf('text:WORK ORDER') < 0 || jobOnlyText.indexOf('Field Service Report') < 0) fail('work order page title');
+['CUSTOMER & JOB INFORMATION', 'SITE / FACILITY', 'Harbor Imaging', 'CONTACT', 'Pat Ruiz', '754-555-0199', 'LOCATION', 'Fort Lauderdale', 'SERVICE DATE', 'December 1, 2026', 'JOB TYPE', 'STATUS', 'Completed', 'LABOR / MILEAGE', '3.5 hrs · 88 mi ($49.30 billable)', 'PO / WO #', 'WO-8841', 'SERVICE ENGINEER', 'Michael Jackson', 'PM CHECKLIST', 'None attached', 'EQUIPMENT INFORMATION', 'MODALITY', 'GE MRI', 'MODEL', 'Signa HDxt', 'SERIAL NUMBER', 'SN12345', 'FIELD STRENGTH', '1.5T', 'SERVICE SUMMARY & WORK PERFORMED', 'Replaced cold head', 'Service Engineer Signature', 'Customer / Site Representative Signature', 'Veteran-Owned Business (SDVOSB)'].forEach(function (bit) {
   if (jobOnlyText.indexOf(bit) < 0) fail('work order PDF missing ' + bit);
 });
-if (jobOnlyText.indexOf('PM CHECKLIST') >= 0 || jobOnlyText.indexOf('job_secret_id_991') >= 0 || /miles|mileage/i.test(jobOnlyText)) fail('job-only PDF included a PM section or a private field');
+if (jobOnlyText.indexOf('Pass: 1') >= 0 || jobOnlyText.indexOf('Helium level') >= 0 || jobOnlyText.indexOf('job_secret_id_991') >= 0) fail('job-only PDF included a PM report or the job id');
+const plainNotes = api.workOrderPlainNotes('**Replaced** the cold head.\n1. Checked helium 2. Logged pressures');
+if (plainNotes.indexOf('**') >= 0 || plainNotes.indexOf('\n2. Logged pressures') < 0) fail('work order notes kept markdown: ' + JSON.stringify(plainNotes));
+const pendingSheet = api.workOrderSheet(Object.assign({}, linkedJob, { status: 'Pending Parts', type: 'Repair' }), { hasPm: false });
+if (!pendingSheet || pendingSheet.callout.indexOf('pending') < 0 || pendingSheet.pmLabel !== 'Not applicable (Repair)') fail('pending repair sheet: ' + JSON.stringify(pendingSheet));
+const included = api.workOrderSheet(linkedJob, { hasPm: true, followups: ['Schedule adsorber at next PM.'] });
+if (!included || included.pmLabel !== 'Included' || included.callout.indexOf('adsorber') < 0) fail('included PM sheet');
+if (api.publicAttachmentText(api.customerWorkOrder(linkedJob), []).indexOf('754-555-0199') >= 0) fail('public summary still includes the phone');
 const withPmDoc = runPdf(linkedInv, [linkedJob], [pmOnJob, pmOther, pmDeleted]);
 const pmPdfText = pdfText(withPmDoc);
 const pmPages = withPmDoc.ops.filter(function (op) { return op === 'addPage'; }).length;
 if (pmPages < 2) fail('linked PM checklist did not add a page');
-if (pmPdfText.indexOf('text:WORK ORDER') < 0 || pmPdfText.indexOf('text:PM CHECKLIST') < 0) fail('PDF did not include both the work order and the PM checklist');
+if (pmPdfText.indexOf('text:WORK ORDER') < 0 || pmPdfText.indexOf('text:PM CHECKLIST') < 0 || pmPdfText.indexOf('Included') < 0) fail('PDF did not include both the work order and the PM checklist');
 if (pmPdfText.indexOf('Helium level') < 0 || pmPdfText.indexOf('78 %') < 0 || pmPdfText.indexOf('Cold head noise/operation acceptable') < 0 || pmPdfText.indexOf('Fail') < 0) fail('PM PDF missing checklist items or results');
 if (pmPdfText.indexOf('Helium at 78%.') < 0 || pmPdfText.indexOf('Schedule adsorber at next PM.') < 0) fail('PM PDF missing notes or follow-up');
 if (pmPdfText.indexOf('Pass: 1') < 0 || pmPdfText.indexOf('Fail: 1') < 0) fail('PM PDF missing the pass/fail summary');
 if (pmPdfText.indexOf('SECRET-KEY') >= 0 || pmPdfText.indexOf('internal-only') >= 0 || pmPdfText.indexOf('Wrong job notes') >= 0 || pmPdfText.indexOf('Deleted checklist') >= 0) fail('PM PDF leaked another checklist or an internal field');
-if (pmPdfText.split('Technician signature / date').length < 3) fail('work order and PM checklist each need a signature line');
+if (pmPdfText.split('Service Engineer Signature').length < 3) fail('work order and PM checklist each need a signature line');
+if (files[0].html.indexOf('saveJobWorkOrderPDF') < 0 || files[1].html.indexOf('saveJobWorkOrderPDF') < 0) fail('jobs cannot save a standalone work order PDF');
+const layoutDoc = fakeDoc();
+const layout = pdfApi.drawWorkOrderPage(layoutDoc, api.workOrderSheet(linkedJob, { hasPm: true, followups: ['Schedule adsorber at next PM.'] }), '', { newPage: false });
+if (!layout || layout.notesBottom > layout.signatureY - 1) fail('work order notes overlap the signature row');
+if (layout.signatureY > layout.footerY - 4) fail('work order signatures overlap the footer');
+if (layoutDoc.ops.indexOf('addPage') >= 0) fail('a standalone work order should use the first page');
 
 const viewApi = new Function(blocks[0] + '\n' + extractFn(files[0].html, 'renderPublicInvoiceHtml') + '\nfunction esc(s){return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}\nreturn { renderPublicInvoiceHtml };')();
 const linkedHtml = viewApi.renderPublicInvoiceHtml(linkedBack);
