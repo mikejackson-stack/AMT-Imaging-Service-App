@@ -42,7 +42,9 @@
 // Bumped from amt-v74 -> amt-v75 so phones pick up shared bank deposit details.
 // Bumped from amt-v75 -> amt-v76 so phones pick up automatic Stripe paid status.
 // Bumped from amt-v76 -> amt-v77 so phones pick up short invoice links.
-const CACHE = 'amt-v77';
+// Bumped from amt-v77 -> amt-v78 so phones pick up the work order and PM checklist on linked invoices.
+// Bumped from amt-v78 -> amt-v79 so phones pick up the one-page navy and gold work order.
+const CACHE = 'amt-v79';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',
