@@ -935,6 +935,36 @@ files.forEach(file => {
     'manuals catalog lists XClogTool.xls');
   assert(rt.amtManualHits('Toshiba/CT/Forms').some(m => /PM_sheet/i.test(m.name)),
     'manuals catalog lists the Toshiba CT PM form');
+
+  // GE Signa HDx/HDxt MUX J6 to J7 field-history entry.
+  const muxId = 'kb_field_ge_signa_hdx_hdxt_mux_j6_j7';
+  const muxHits = kbSrcF.split('id:"' + muxId + '"').length - 1;
+  assert(muxHits === 1, 'KB_SEED includes ' + muxId + ' once (got ' + muxHits + ')');
+  const muxBlock = kbSrcF.split('{').find(b => b.includes('id:"' + muxId + '"')) || '';
+  assert(muxBlock.includes('FIELD HISTORY (not OEM)') && muxBlock.includes('AMT field report, 2026-12-17'),
+    muxId + ' is labeled FIELD HISTORY (not OEM)');
+  assert(muxBlock.includes('2300900-2') && muxBlock.includes('2274188-2') && muxBlock.includes('2366218-2')
+    && muxBlock.includes('2349808-2') && muxBlock.includes('MUX EXT OUT') && muxBlock.includes('MUX EXT IN'),
+    muxId + ' keeps the cabinet, board, and J6/J7 connector labels');
+  assert(muxBlock.includes('0.000039') && muxBlock.includes('Receiver analysis failed!')
+    && muxBlock.includes('receiver 0 out of'),
+    muxId + ' keeps the APS Terminal MSE drop and receiver analysis wording');
+  assert(!phoneRe.test(muxBlock) && !emailRe.test(muxBlock) && !/certified/i.test(muxBlock) && !/\$/.test(muxBlock),
+    muxId + ' has no phone, email, "certified", or dollar amount');
+  ['MUX EXT OUT', 'Receiver analysis failed', '2274188-2', 'J6'].forEach(q => {
+    assert(kbTextHits(q).some(e => e.id === muxId), "search '" + q + "' finds " + muxId);
+  });
+  [
+    '01-aps-terminal-mse-drop.jpg',
+    '02-rf-chassis-overview.jpg',
+    '03-mux-utns-rcvr-exciter-closeup.jpg',
+    '04-rf-cabinet-2300900-2-full.jpg'
+  ].forEach(name => {
+    const url = 'https://raw.githubusercontent.com/mikejackson-stack/AMT-Imaging-Service-App/main/docs/field-photos/2026-12-17-ge-mr-receiver-0-mux-j6-j7/' + name;
+    assert(muxBlock.includes(url), muxId + ' links ' + name);
+    assert(fs.existsSync(path.join(__dirname, 'docs/field-photos/2026-12-17-ge-mr-receiver-0-mux-j6-j7', name)),
+      'field photo exists: ' + name);
+  });
 });
 
 const looseEntries = JSON.parse(fs.readFileSync(path.join(__dirname, 'kb/ge-loose-kb.json'), 'utf8'));
@@ -1147,7 +1177,7 @@ assert(ratesHtml.includes('Monthly Labor Retainer') && ratesHtml.includes('font-
   assert(ratesHtml.includes(n), 'index.html shows ' + n));
 
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v79'/.test(sw), 'sw.js cache name is amt-v79');
+assert(/const CACHE = 'amt-v80'/.test(sw), 'sw.js cache name is amt-v80');
 const heroIndex = fs.readFileSync(path.join(__dirname, 'Manuals/GE/Signa Hero/index.html'), 'utf8');
 const heroPremier = [
   'index.htm',
