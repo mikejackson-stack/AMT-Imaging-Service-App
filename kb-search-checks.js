@@ -965,6 +965,25 @@ files.forEach(file => {
     assert(fs.existsSync(path.join(__dirname, 'docs/field-photos/2026-12-17-ge-mr-receiver-0-mux-j6-j7', name)),
       'field photo exists: ' + name);
   });
+
+  // Six verified MRI field-history entries (FIELD HISTORY, not OEM).
+  const mriFieldBatch = [
+    ['kb_field_siemens_mr_service_menu_ie_not_available_pacs_localhost', 'Internet Explorer is not available'],
+    ['kb_field_mr_helium_level_reads_zero_magnet_monitor_cable', 'magnet monitor'],
+    ['kb_field_mr_prescan_error_localizer_start_location', 'S350'],
+    ['kb_field_mr_sep_cabinet_off_loose_l1_acs', 'loose L1'],
+    ['kb_field_ge_mr_tps_reset_vre_reset_failure_reconfigure', 'VRE reconfigure'],
+    ['kb_field_siemens_mr_not_ready_mpcu5_battery_low', 'MPCU5']
+  ];
+  mriFieldBatch.forEach(([id, query]) => {
+    const n = kbSrcF.split('id:"' + id + '"').length - 1;
+    assert(n === 1, 'KB_SEED includes ' + id + ' once (got ' + n + ')');
+    const block = kbSrcF.split('{').find(b => b.includes('id:"' + id + '"')) || '';
+    assert(block.includes('FIELD HISTORY, not OEM'), id + ' is labeled FIELD HISTORY, not OEM');
+    assert(!phoneRe.test(block) && !emailRe.test(block) && !/certified/i.test(block) && !/\$/.test(block),
+      id + ' has no phone, email, "certified", or dollar amount');
+    assert(kbTextHits(query).some(e => e.id === id), "search '" + query + "' finds " + id);
+  });
 });
 
 const looseEntries = JSON.parse(fs.readFileSync(path.join(__dirname, 'kb/ge-loose-kb.json'), 'utf8'));
@@ -1177,7 +1196,7 @@ assert(ratesHtml.includes('Monthly Labor Retainer') && ratesHtml.includes('font-
   assert(ratesHtml.includes(n), 'index.html shows ' + n));
 
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v80'/.test(sw), 'sw.js cache name is amt-v80');
+assert(/const CACHE = 'amt-v81'/.test(sw), 'sw.js cache name is amt-v81');
 const heroIndex = fs.readFileSync(path.join(__dirname, 'Manuals/GE/Signa Hero/index.html'), 'utf8');
 const heroPremier = [
   'index.htm',
