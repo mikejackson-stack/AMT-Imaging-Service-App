@@ -5401,6 +5401,7 @@ const FALLBACK_FOLDERS=[
   {name:'GE CT',        icon:'🔵', path:'GE CT'},
   {name:'Siemens MRI',  icon:'🟧', path:'Siemens'},
   {name:'Siemens CT',   icon:'🔶', path:'Siemens CT'},
+  {name:'Chillers',     icon:'❄️', path:'Chillers'},
   {name:'Hitachi',      icon:'🔷', path:'Hitachi'},
   {name:'Parts',        icon:'🔩', path:'Parts'},
   {name:'Training Info',icon:'📚', path:'Training Info'},
@@ -5672,7 +5673,13 @@ const SIEMENS_SUBFOLDERS=[
   {name:'Aera',   icon:'📁', path:'Siemens/Aera'},
   {name:'Avanto', icon:'📁', path:'Siemens/Avanto'},
   {name:'Field_Guides', icon:'📁', path:'Siemens/Field_Guides'},
-  {name:'Chillers (KKT Kraus)', icon:'📁', path:'Siemens/Chillers_KKT_Kraus'},
+];
+
+// Chiller-maker manuals (cross-OEM; a chiller can serve any MRI)
+const CHILLERS_SUBFOLDERS=[
+  {name:'KKT Kraus',     icon:'📁', path:'Chillers/KKT_Kraus'},
+  {name:'Thermo Neslab', icon:'📁', path:'Chillers/Thermo_Neslab'},
+  {name:'Ellis & Watts', icon:'📁', path:'Chillers/Ellis_Watts'},
 ];
 
 // Siemens CT sub-folders (from OneDrive CT Manuals)
@@ -6056,6 +6063,7 @@ function amtManualTreeCatalog(cache){
   if(typeof GE_CT_SUBFOLDERS!=='undefined' && Array.isArray(GE_CT_SUBFOLDERS)) lists.push(GE_CT_SUBFOLDERS);
   if(typeof SIEMENS_SUBFOLDERS!=='undefined' && Array.isArray(SIEMENS_SUBFOLDERS)) lists.push(SIEMENS_SUBFOLDERS);
   if(typeof SIEMENS_CT_SUBFOLDERS!=='undefined' && Array.isArray(SIEMENS_CT_SUBFOLDERS)) lists.push(SIEMENS_CT_SUBFOLDERS);
+  if(typeof CHILLERS_SUBFOLDERS!=='undefined' && Array.isArray(CHILLERS_SUBFOLDERS)) lists.push(CHILLERS_SUBFOLDERS);
   if(typeof HITACHI_SUBFOLDERS!=='undefined' && Array.isArray(HITACHI_SUBFOLDERS)) lists.push(HITACHI_SUBFOLDERS);
   if(typeof ALL_SYSTEMS_SUBFOLDERS!=='undefined' && Array.isArray(ALL_SYSTEMS_SUBFOLDERS)) lists.push(ALL_SYSTEMS_SUBFOLDERS);
   if(typeof TOSHIBA_CT_SUBFOLDERS!=='undefined' && Array.isArray(TOSHIBA_CT_SUBFOLDERS)) lists.push(TOSHIBA_CT_SUBFOLDERS);
@@ -7104,6 +7112,9 @@ function renderFallbackFolders(currentPath){
   } else if(currentPath && currentPath.startsWith('Siemens')) {
     folders = SIEMENS_SUBFOLDERS;
     notice = '⚠️ Not connected -- known Siemens MRI folders';
+  } else if(currentPath && currentPath.startsWith('Chillers')) {
+    folders = CHILLERS_SUBFOLDERS;
+    notice = '⚠️ Not connected -- known Chillers folders';
   } else if(currentPath && currentPath.startsWith('Hitachi')) {
     folders = HITACHI_SUBFOLDERS;
     notice = '⚠️ Not connected -- known Hitachi folders';
