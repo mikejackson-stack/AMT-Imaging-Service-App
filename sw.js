@@ -48,7 +48,9 @@
 // Bumped from amt-v80 -> amt-v81 so phones pick up 6 verified MRI field-history KB entries.
 // Bumped from amt-v81 -> amt-v82 so phones pick up the KKT Kraus chiller manual index entries.
 // Bumped from amt-v82 -> amt-v83 so phones pick up the top-level Chillers manual set.
-const CACHE = 'amt-v83';
+// Bumped from amt-v83 -> amt-v84 so phones pick up the chiller emergency call
+// plus-travel wording (app v52). Travel is billed on top of the flat rate.
+const CACHE = 'amt-v84';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',

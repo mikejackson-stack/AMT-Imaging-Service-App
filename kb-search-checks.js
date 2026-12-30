@@ -229,10 +229,10 @@ files.forEach(file => {
   assert(dg.includes('!guides.length && !errHits.length'),
     'Guides empty state requires both zero guides and zero error-table hits');
 
-  const login = /Field Service Management · v51/.test(html);
-  const top = /Field Service · v51/.test(html);
-  const appVer = /const APP_VERSION='v51'/.test(src);
-  assert(login && top && appVer, 'version strings are v51 (login, top bar, APP_VERSION)');
+  const login = /Field Service Management · v52/.test(html);
+  const top = /Field Service · v52/.test(html);
+  const appVer = /const APP_VERSION='v52'/.test(src);
+  assert(login && top && appVer, 'version strings are v52 (login, top bar, APP_VERSION)');
 
   assert(/fbAuth\.currentUser/.test(src) && /PIN unlock cannot call the backup search/.test(src),
     'Ask Grok UI blocks PIN (requires Firebase Auth currentUser)');
@@ -1234,7 +1234,11 @@ assert(ratesHtml.includes('Monthly Labor Retainer') && ratesHtml.includes('font-
   assert(ratesHtml.includes(n), 'index.html shows ' + n));
 
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v83'/.test(sw), 'sw.js cache name is amt-v83');
+assert(/const CACHE = 'amt-v84'/.test(sw), 'sw.js cache name is amt-v84');
+assert(ratesHtml.includes('Chiller Emergency Service Call (flat, plus travel)'), 'index.html labels the chiller emergency call as flat, plus travel');
+assert(!ratesHtml.includes('incl. travel'), 'index.html no longer says chiller emergency travel is included');
+assert(ratesHtml.includes('Mileage of $0.85/mi beyond 30 mi of the nearest AMT base (Palm Bay, FL or Houston, TX) applies on top.'),
+  'index.html notes chiller emergency mileage applies on top of the flat rate');
 const heroIndex = fs.readFileSync(path.join(__dirname, 'Manuals/GE/Signa Hero/index.html'), 'utf8');
 const heroPremier = [
   'index.htm',
@@ -1267,6 +1271,10 @@ assert(/list_kb_json\(/.test(pagesYml) && /ge-signa-kb\.json/.test(pagesYml) && 
 const standalone = fs.readFileSync(path.join(__dirname, 'AMT-Imaging-App-standalone.html'), 'utf8');
 assert(standalone.includes("const GE_SIGNA_KB_REV = '" + signaRev + "'") && standalone.includes("geLooseReadIdbKey('signa')"),
   'standalone app loads and caches the Signa library');
+assert(standalone.includes('Chiller Emergency Service Call (flat, plus travel)')
+  && standalone.includes('Mileage of $0.85/mi beyond 30 mi of the nearest AMT base (Palm Bay, FL or Houston, TX) applies on top.')
+  && !standalone.includes('incl. travel'),
+  'standalone app uses the same chiller emergency plus-travel wording');
 assert(standalone.includes("const GE_ERRTOOL_KB_REV = '" + errToolRev + "'") && standalone.includes("geLooseReadIdbKey('errtool')"),
   'standalone app loads and caches the Error Message Tool library');
 
