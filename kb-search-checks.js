@@ -73,7 +73,12 @@ function kbLiteral(records) {
   }).join(',') + ']';
 }
 const KB_SEED_SRC = kbLiteral(KB_SEED_DATA);
-const KKT_FILES = ["ECO_122_133_Operators_Manual_83001102.Ko.pdf","cBoxX_Compact_Line_Health_Care_Operating_Manual_83001602.Kk.pdf","KPC212_L-US_Manual_Ver05.pdf","KCC215_USA_Operating_Manual_Vers10.pdf","KSC215-US_Operating_Manual_83002302.Ka.pdf","SC218-USA_Operating_Manual.pdf","medixX_50-70_Operators_Manual_83000002.Kg.pdf","KPC115_L-US_Operating_Manual_83000301.pdf","KKT_Chillers_Reset_Procedure_091015.pdf","ECO_Chiller_PM_Guide_2019.pdf","ECO_Tool_User_Manual.pdf","ECO_Series_Filling_Dos_and_Donts_Rev2.0.pdf","KKT_Siemens_Commissioning_Process_rev01.pdf","cBoxX_Controller_Navigation_Basics.pdf","KSC215_Firmware_3.3_Upgrade_Instructions.pdf"].map(n => ({ name: n, path: 'Manuals/Siemens/Chillers_KKT_Kraus/' + n, type: 'file' }));
+const KKT_FILES = ["ECO_122_133_Operators_Manual_83001102.Ko.pdf","cBoxX_Compact_Line_Health_Care_Operating_Manual_83001602.Kk.pdf","KPC212_L-US_Manual_Ver05.pdf","KCC215_USA_Operating_Manual_Vers10.pdf","KSC215-US_Operating_Manual_83002302.Ka.pdf","SC218-USA_Operating_Manual.pdf","medixX_50-70_Operators_Manual_83000002.Kg.pdf","KPC115_L-US_Operating_Manual_83000301.pdf","KKT_Chillers_Reset_Procedure_091015.pdf","ECO_Chiller_PM_Guide_2019.pdf","ECO_Tool_User_Manual.pdf","ECO_Series_Filling_Dos_and_Donts_Rev2.0.pdf","KKT_Siemens_Commissioning_Process_rev01.pdf","cBoxX_Controller_Navigation_Basics.pdf","KSC215_Firmware_3.3_Upgrade_Instructions.pdf"].map(n => ({ name: n, path: 'Manuals/Chillers/KKT_Kraus/' + n, type: 'file' }));
+const NESLAB_FILES = [{ name: 'Neslab body chiller manuel.pdf', path: 'Manuals/Chillers/Thermo_Neslab/Neslab body chiller manuel.pdf', type: 'file' }];
+const ELLIS_FILES = [
+  { name: 'The Ellis gradient coil chiller.docx', path: 'Manuals/Chillers/Ellis_Watts/The Ellis gradient coil chiller.docx', type: 'file' },
+  { name: 'chiller dimentions.pdf', path: 'Manuals/Chillers/Ellis_Watts/chiller dimentions.pdf', type: 'file' }
+];
 
 function loadSearchRuntime(htmlPath) {
   const html = fs.readFileSync(htmlPath, 'utf8');
@@ -96,6 +101,7 @@ function loadSearchRuntime(htmlPath) {
     'const GE_CT_SUBFOLDERS = ' + extractConst(src, 'GE_CT_SUBFOLDERS') + ';',
     'const SIEMENS_SUBFOLDERS = ' + extractConst(src, 'SIEMENS_SUBFOLDERS') + ';',
     'const SIEMENS_CT_SUBFOLDERS = ' + extractConst(src, 'SIEMENS_CT_SUBFOLDERS') + ';',
+    'const CHILLERS_SUBFOLDERS = ' + extractConst(src, 'CHILLERS_SUBFOLDERS') + ';',
     'const HITACHI_SUBFOLDERS = ' + extractConst(src, 'HITACHI_SUBFOLDERS') + ';',
     'const ALL_SYSTEMS_SUBFOLDERS = ' + extractConst(src, 'ALL_SYSTEMS_SUBFOLDERS') + ';',
     'const TOSHIBA_CT_SUBFOLDERS = ' + extractConst(src, 'TOSHIBA_CT_SUBFOLDERS') + ';',
@@ -178,34 +184,35 @@ files.forEach(file => {
   assert(manualsFile.some(m => /cryo_service/i.test(m.name) || /cryo_service/i.test(m.path)),
     'manuals slice hits explorer-cache file Cryo_Service.htm');
 
-  const kktCache = { 'Siemens/Chillers_KKT_Kraus': { data: KKT_FILES } };
-  function kktKbHits(q) {
-    const ql = String(q || '').toLowerCase();
-    return KB_SEED_DATA.filter(e => e && String(e.id || '').indexOf('kb_idx_kkt_') === 0 && (
-      String(e.title || '').toLowerCase().includes(ql) ||
-      String(e.problem || '').toLowerCase().includes(ql) ||
-      String(e.solution || '').toLowerCase().includes(ql) ||
-      String(e.error || '').toLowerCase().includes(ql) ||
-      String(e.model || '').toLowerCase().includes(ql) ||
-      (e.tags || []).some(t => String(t || '').toLowerCase().includes(ql))
-    ));
+  const chillerCache = {
+    'Chillers/KKT_Kraus': { data: KKT_FILES },
+    'Chillers/Thermo_Neslab': { data: NESLAB_FILES },
+    'Chillers/Ellis_Watts': { data: ELLIS_FILES }
+  };
+  function chillerFileHit(q) {
+    return rt.amtManualHits(q, chillerCache).some(m => /^Manuals\/Chillers\//i.test(m.path) || /^Chillers(\/|$)/i.test(m.path));
   }
-  ['kkt', 'kraus', 'chiller', 'ksc 215', 'eco 133', 'cboxx'].forEach(q => {
-    const hits = rt.amtManualHits(q, kktCache);
-    const manualsHit = hits.some(m => /chillers_kkt_kraus/i.test(m.path) || /chillers \(kkt kraus\)/i.test(m.name));
-    const entriesHit = kktKbHits(q).length > 0;
-    assert(manualsHit || entriesHit, 'KKT chiller manuals/entries hit for "' + q + '"');
+  ['kkt', 'kraus', 'chiller', 'neslab'].forEach(q => {
+    assert(chillerFileHit(q), 'manuals slice hits Manuals/Chillers files for "' + q + '"');
   });
-  assert(extractConst(src, 'SIEMENS_SUBFOLDERS').includes("path:'Siemens/Chillers_KKT_Kraus'"),
-    'SIEMENS_SUBFOLDERS lists Siemens/Chillers_KKT_Kraus');
+  assert(extractConst(src, 'FALLBACK_FOLDERS').includes("path:'Chillers'"),
+    'FALLBACK_FOLDERS lists top-level Chillers');
+  assert(extractConst(src, 'CHILLERS_SUBFOLDERS').includes("path:'Chillers/KKT_Kraus'"),
+    'CHILLERS_SUBFOLDERS lists Chillers/KKT_Kraus');
+  assert(!extractConst(src, 'SIEMENS_SUBFOLDERS').includes('Chillers_KKT_Kraus'),
+    'SIEMENS_SUBFOLDERS no longer lists Siemens/Chillers_KKT_Kraus');
+  assert(!html.includes('Siemens/Chillers_KKT_Kraus') && !kbSeedSrc.includes('Siemens/Chillers_KKT_Kraus') && !kbSeedSrc.includes('Siemens → Chillers_KKT_Kraus'),
+    'no remaining Siemens/Chillers_KKT_Kraus path');
   ['kb_idx_kkt_eco_122_133_operators_manual_83001102_ko',
    'kb_idx_kkt_ksc215_us_operating_manual_83002302_ka',
    'kb_idx_kkt_cboxx_compact_line_health_care_operating_manual_83001602_kk',
    'kb_idx_kkt_kkt_chillers_reset_procedure_091015'].forEach(id =>
     assert(kbSeedSrc.includes('id:"' + id + '"'), 'KB_SEED includes ' + id));
   assert((kbSeedSrc.match(/id:"kb_idx_kkt_/g) || []).length === 15, 'KB_SEED has 15 KKT chiller index entries');
-  KKT_FILES.forEach(f => {
-    assert(fs.existsSync(path.join(__dirname, f.path)), 'KKT chiller manual exists: ' + f.path);
+  assert(kbSeedSrc.includes('Manuals → Chillers → KKT_Kraus') || kbSeedSrc.includes('Chillers → KKT_Kraus'),
+    'KKT KB entries point at Chillers → KKT_Kraus');
+  KKT_FILES.concat(NESLAB_FILES, ELLIS_FILES).forEach(f => {
+    assert(fs.existsSync(path.join(__dirname, f.path)), 'Chiller manual exists: ' + f.path);
   });
 
   const kb = extractFunction(src, 'kbSearch');
@@ -1227,7 +1234,7 @@ assert(ratesHtml.includes('Monthly Labor Retainer') && ratesHtml.includes('font-
   assert(ratesHtml.includes(n), 'index.html shows ' + n));
 
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-assert(/const CACHE = 'amt-v82'/.test(sw), 'sw.js cache name is amt-v82');
+assert(/const CACHE = 'amt-v83'/.test(sw), 'sw.js cache name is amt-v83');
 const heroIndex = fs.readFileSync(path.join(__dirname, 'Manuals/GE/Signa Hero/index.html'), 'utf8');
 const heroPremier = [
   'index.htm',
