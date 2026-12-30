@@ -46,7 +46,8 @@
 // Bumped from amt-v78 -> amt-v79 so phones pick up the one-page navy and gold work order.
 // Bumped from amt-v79 -> amt-v80 so phones pick up the GE Signa HDx/HDxt MUX J6 to J7 field-history KB entry.
 // Bumped from amt-v80 -> amt-v81 so phones pick up 6 verified MRI field-history KB entries.
-const CACHE = 'amt-v81';
+// Bumped from amt-v81 -> amt-v82 so phones pick up the KKT Kraus chiller manual index entries.
+const CACHE = 'amt-v82';
 const SHELL = ['./','./index.html','./access-config.js','./AMT-Capability-Statement.pdf'];
 const LIBRARY_KB_FILES = [
   '/kb/ge-loose-kb.json',
